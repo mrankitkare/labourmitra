@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ current_language }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -7,19 +7,33 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
     <style>
-        body { background-color: #f8f9fa; }
-        .pending-card { max-width: 500px; margin: 100px auto; text-align: center; border-radius: 15px; border-top: 5px solid #ffc107; }
+        body { background-color: #f8f9fa; min-height: 100vh; overflow-x: hidden; }
+        .pending-card { max-width: 500px; margin: 40px auto; text-align: center; border-radius: 20px; border-top: 5px solid #ffc107; }
         .icon { font-size: 60px; color: #ffc107; }
+        @media (min-width: 768px) {
+            .pending-card { margin: 80px auto; }
+        }
     </style>
 </head>
 <body>
-    <div class="container">
-        <div class="card shadow pending-card p-5">
+    <div class="container py-3">
+        <div class="d-flex justify-content-end">{% include "_language_selector.html" %}</div>
+        <div class="card shadow pending-card p-4 p-sm-5 border-0">
+            {% if verification_status == 'rejected' %}
+            <div class="icon mb-3 text-danger"><i class="bi bi-shield-x"></i></div>
+            <h2 class="fw-bold">Verification Rejected</h2>
+            <p class="text-muted mt-3">An administrator reviewed your identity documents and did not approve the profile. Contact LabourMitra support if you need help.</p>
+            {% else %}
             <div class="icon mb-3"><i class="bi bi-hourglass-split"></i></div>
-            <h2 class="fw-bold">Pending for Verification</h2>
+            <h2 class="fw-bold" data-i18n="pending">Pending for Verification</h2>
             <p class="text-muted mt-3">Your documents are currently under review by the admin. You will gain access to your dashboard and start receiving bookings once your profile is approved.</p>
             <p class="text-muted">Please check back later.</p>
-            <a href="{{ url_for('logout') }}" class="btn btn-outline-danger mt-4">Logout</a>
+            {% endif %}
+            <a class="btn btn-outline-primary mt-2" href="{{ url_for('customer_complaints') }}" data-i18n="complaints">{{ t('complaints') }}</a>
+            <form method="POST" action="{{ url_for('logout') }}" class="mt-4">
+              <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+              <button type="submit" class="btn btn-outline-danger" data-i18n="logout">{{ t('logout') }}</button>
+            </form>
         </div>
     </div>
 </body>

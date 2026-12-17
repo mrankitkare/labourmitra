@@ -1,35 +1,58 @@
+"""Initialize an empty database from the optional local database.sql bootstrap."""
+
 import pymysql
+from pathlib import Path
 
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "Ankit@@123"
-}
+from migration_safety import database_config, parse_migration_args
 
-def init_db():
+ROOT = Path(__file__).resolve().parent
+
+
+def init_db(db_config, sql_path):
+    if not sql_path.is_file():
+        raise FileNotFoundError(
+            "database.sql is required for initialization but is absent from the project root."
+        )
+    sql_script = sql_path.read_text(encoding="utf-8")
+    conn = None
+    cursor = None
     try:
-        conn = pymysql.connect(**DB_CONFIG)
+        conn = pymysql.connect(**db_config)
         cursor = conn.cursor()
-        
-        # Read SQL file
-        with open('database.sql', 'r') as f:
-            sql_script = f.read()
-
-        # Split script into individual commands
-        # Simple split by ; (might not handle complex cases but should work for this schema)
-        commands = sql_script.split(';')
-        
-        for command in commands:
+        # This bootstrap parser expects ordinary DDL without stored routines.
+        for command in sql_script.split(";"):
             if command.strip():
                 cursor.execute(command)
-        
         conn.commit()
-        print("✅ Database initialized successfully!")
-    except Exception as e:
-        print(f"❌ Error initializing database: {e}")
+        print("Database initialized successfully.")
+    except Exception:
+        if conn is not None:
+            conn.rollback()
+        raise
     finally:
-        if 'conn' in locals():
+        if cursor is not None:
+            cursor.close()
+        if conn is not None:
             conn.close()
 
+
+def main(argv=None):
+    args = parse_migration_args(
+        "Initialize an empty database from database.sql",
+        destructive=True,
+        argv=argv,
+    )
+    if args is None:
+        return 0
+    init_db(
+        database_config(
+            __file__,
+            required=("DB_HOST", "DB_USER", "DB_PASSWORD"),
+        ),
+        ROOT / "database.sql",
+    )
+    return 0
+
+
 if __name__ == "__main__":
-    init_db()
+    raise SystemExit(main())

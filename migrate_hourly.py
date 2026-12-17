@@ -1,17 +1,11 @@
 import pymysql
+from migration_safety import database_config, parse_migration_args
 
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "Ankit@@123",
-    "database": "labourmitra",
-    "cursorclass": pymysql.cursors.DictCursor
-}
 
-def migrate():
-    db = pymysql.connect(**DB_CONFIG)
+def migrate(db_config):
+    db = pymysql.connect(**db_config)
     cursor = db.cursor()
-    
+
     try:
         # Update users table
         cursor.execute("ALTER TABLE users CHANGE COLUMN base_rate full_day_rate DECIMAL(10, 2) DEFAULT 0.00")
@@ -27,15 +21,27 @@ def migrate():
         cursor.execute("ALTER TABLE bookings ADD COLUMN selected_hours INT DEFAULT 0")
         cursor.execute("ALTER TABLE bookings ADD COLUMN start_time TIME NULL")
         cursor.execute("ALTER TABLE bookings ADD COLUMN end_time TIME NULL")
-        
+
         db.commit()
         print("Migration successful: Added hourly booking support to users and bookings tables.")
-    except Exception as e:
-        print(f"Migration error: {e}")
+    except Exception:
         db.rollback()
+        raise
     finally:
         cursor.close()
         db.close()
 
+def main(argv=None):
+    args = parse_migration_args(
+        "Rename legacy labour rate columns and add hourly booking columns",
+        destructive=True,
+        argv=argv,
+    )
+    if args is None:
+        return 0
+    migrate(database_config(__file__, cursorclass=pymysql.cursors.DictCursor))
+    return 0
+
+
 if __name__ == "__main__":
-    migrate()
+    raise SystemExit(main())

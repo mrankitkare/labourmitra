@@ -1,0 +1,69 @@
+<div id="sosWidget"
+  data-create-url="{{ url_for('create_emergency_alert') }}"
+  data-csrf-token="{{ csrf_token }}"
+  class="sos-widget">
+  <button type="button" class="btn btn-danger sos-launch shadow-lg"
+    data-bs-toggle="modal" data-bs-target="#sosConfirmModal"
+    aria-haspopup="dialog" aria-controls="sosConfirmModal">
+    <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+    <span data-i18n="sos">{{ t('sos') }}</span>
+  </button>
+
+  <div class="modal fade" id="sosConfirmModal" tabindex="-1"
+    aria-labelledby="sosConfirmTitle" aria-describedby="sosConfirmDescription"
+    aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-0 shadow-lg rounded-4">
+        <div class="modal-header bg-danger text-white rounded-top-4">
+          <h2 class="modal-title fs-5 fw-bold" id="sosConfirmTitle">
+            <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+            <span data-i18n="sos_title">{{ t('sos_title') }}</span>
+          </h2>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+            aria-label="Cancel SOS"></button>
+        </div>
+        <div class="modal-body p-4">
+          <p id="sosConfirmDescription" class="fw-semibold" data-i18n="emergency_description">
+            Confirm only if you need urgent help. This sends your account ID, role,
+            time and any location you choose to share to authorized LabourMitra admins.
+          </p>
+          <p class="small text-muted mb-3">
+            <span data-i18n="sos_no_dispatch">{{ t('sos_no_dispatch') }}</span>
+            For immediate assistance, call India's emergency number 112.
+          </p>
+
+          <label for="sosBookingId" class="form-label fw-semibold" data-i18n="related_booking">{{ t('related_booking') }}</label>
+          <select id="sosBookingId" class="form-select mb-3">
+            <option value="" data-i18n="no_booking">{{ t('no_booking') }}</option>
+            {% for booking in sos_bookings or [] %}
+            <option value="{{ booking.id }}">
+              Booking #{{ booking.id }} — {{ booking.service_type or booking.category or 'Service' }}
+            </option>
+            {% endfor %}
+          </select>
+
+          <div class="form-check p-3 border rounded-3 bg-light">
+            <input class="form-check-input ms-0 me-2" type="checkbox" value="1" id="sosShareLocation">
+            <label class="form-check-label fw-semibold" for="sosShareLocation" data-i18n="include_location">
+              Include my current GPS location (optional)
+            </label>
+            <div class="form-text ms-4" data-i18n="location_one_time">
+              Location is requested once, only after you confirm. It is not continuously tracked.
+            </div>
+          </div>
+
+          <div id="sosResult" class="alert d-none mt-3 mb-0" role="status" aria-live="polite"></div>
+        </div>
+        <div class="modal-footer d-flex flex-column flex-sm-row align-items-stretch gap-2 p-3">
+          <a class="btn btn-outline-danger fw-bold" href="tel:112" aria-label="Call India's emergency number 112">
+            <i class="bi bi-telephone-fill me-2" aria-hidden="true"></i><span data-i18n="call_112">{{ t('call_112') }}</span>
+          </a>
+          <button type="button" id="sosSendButton" class="btn btn-danger fw-bold flex-grow-1">
+            <span data-i18n="sos_confirm">{{ t('sos_confirm') }}</span>
+          </button>
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal" data-i18n="cancel">{{ t('cancel') }}</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

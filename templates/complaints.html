@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="{{ current_language }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('complaints') }} | LabourMitra</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+  <style>
+    body{background:#f5f7fa}.complaint-card{border:0;border-radius:1rem;box-shadow:0 .5rem 1.5rem #102a4312}
+    .form-control,.form-select,.btn{min-height:44px}@media(max-width:575px){.complaint-card .card-body{padding:1rem}}
+  </style>
+</head>
+<body>
+<nav class="navbar navbar-dark bg-dark"><div class="container flex-wrap gap-2">
+  <a class="navbar-brand fw-bold" href="{{ url_for('customer_dashboard' if session.get('role') == 'customer' else 'labour_dashboard') }}">LabourMitra</a>
+  {% include "_language_selector.html" %}
+  <a class="btn btn-outline-light btn-sm" href="{{ url_for('customer_dashboard' if session.get('role') == 'customer' else 'labour_dashboard') }}">{{ t('dashboard') }}</a>
+</div></nav>
+<main class="container py-4" style="max-width:900px">
+  {% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="alert alert-{{ category }}" role="status">{{ message }}</div>{% endfor %}{% endwith %}
+  <h1 class="h3 fw-bold mb-3" data-i18n="complaints">{{ t('complaints') }}</h1>
+  <section class="card complaint-card mb-4"><div class="card-body p-4">
+    <h2 class="h5 fw-bold mb-3" data-i18n="new_complaint">{{ t('new_complaint') }}</h2>
+    <form method="post" action="{{ url_for('customer_complaints') }}" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="mb-3"><label class="form-label" for="complaintBooking">{{ t('booking') }} ID</label>
+        <select id="complaintBooking" name="booking_id" class="form-select" required>
+          <option value="">Select a booking</option>
+          {% for booking in bookings %}<option value="{{ booking.id }}">#{{ booking.id }} · {{ booking.service_type or booking.category }} · {{ booking.booking_status }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-3"><label class="form-label" for="complaintCategory" data-i18n="complaint_category">{{ t('complaint_category') }}</label>
+        <select id="complaintCategory" name="category" class="form-select" required>
+          <option value="">Choose a category</option>{% for category in categories %}<option value="{{ category }}">{{ category }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="mb-3"><label class="form-label" for="complaintDescription" data-i18n="description">{{ t('description') }}</label>
+        <textarea id="complaintDescription" name="description" class="form-control" rows="5" minlength="10" maxlength="5000" required></textarea>
+      </div>
+      <div class="mb-3"><label class="form-label" for="complaintEvidence" data-i18n="evidence">{{ t('evidence') }}</label>
+        <input id="complaintEvidence" name="evidence" type="file" class="form-control" accept=".jpg,.jpeg,.png,.webp,.pdf">
+        <small class="form-text">JPG, PNG, WebP or PDF, up to 5 MB. Evidence is visible only to you and authorized admins.</small>
+      </div>
+      <button class="btn btn-primary px-4" type="submit" data-i18n="submit">{{ t('submit') }}</button>
+    </form>
+  </div></section>
+
+  <h2 class="h5 fw-bold mb-3">Your complaint history</h2>
+  {% for complaint in complaints %}
+  <article class="card complaint-card mb-3"><div class="card-body p-4">
+    <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+      <strong>#{{ complaint.id }} · {{ complaint.category }} · Booking #{{ complaint.booking_id }}</strong>
+      <span class="badge {% if complaint.status == 'Resolved' %}text-bg-success{% elif complaint.status == 'Rejected' %}text-bg-secondary{% else %}text-bg-warning{% endif %}">{{ complaint.status }}</span>
+    </div>
+    <p class="mb-2" style="white-space:pre-wrap">{{ complaint.description }}</p>
+    {% if complaint.evidence_filename %}<a class="btn btn-sm btn-outline-secondary" href="{{ url_for('complaint_evidence', complaint_id=complaint.id) }}">Download your evidence</a>{% endif %}
+    {% if complaint.resolution_notes %}<div class="alert alert-light border mt-3 mb-0"><strong>Admin update:</strong><br>{{ complaint.resolution_notes }}</div>{% endif %}
+  </div></article>
+  {% else %}<p class="text-muted">No complaints submitted yet.</p>{% endfor %}
+</main>
+</body></html>

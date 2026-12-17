@@ -163,6 +163,132 @@
                 margin: 20px auto;
             }
         }
+
+        /* Redesigned Payment Selection Cards */
+        .payment-method-card {
+            border: 2px solid #edf2f7;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 15px;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            background: #fff;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .payment-method-card:hover {
+            border-color: #d1c4e9;
+            transform: translateY(-1px);
+        }
+
+        .payment-method-card.selected {
+            border-color: var(--primary-color);
+            background-color: #fafdff;
+            box-shadow: 0 4px 12px rgba(103, 58, 183, 0.08);
+        }
+
+        .payment-method-card.disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            background: #f8fafc;
+            border-color: #e2e8f0;
+        }
+
+        .payment-method-card.disabled:hover {
+            transform: none;
+            border-color: #e2e8f0;
+        }
+
+        .payment-method-card input[type="radio"] {
+            width: 20px;
+            height: 20px;
+            accent-color: var(--primary-color);
+            cursor: pointer;
+        }
+
+        .method-icon {
+            font-size: 24px;
+            color: var(--primary-color);
+            width: 45px;
+            height: 45px;
+            background: #f3f0ff;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .payment-method-card.disabled .method-icon {
+            background: #e2e8f0;
+            color: #94a3b8;
+        }
+
+        .method-details {
+            flex-grow: 1;
+        }
+
+        .method-title {
+            font-weight: 700;
+            font-size: 16px;
+            margin-bottom: 2px;
+        }
+
+        .method-desc {
+            font-size: 13px;
+            color: #718096;
+        }
+
+        .payment-icons {
+            display: flex;
+            gap: 6px;
+            margin-top: 8px;
+        }
+
+        .payment-icons .badge {
+            font-size: 10px;
+            font-weight: 600;
+            padding: 4px 8px;
+        }
+
+        .amount-payable-card {
+            background: linear-gradient(135deg, #fbfaff 0%, #f5f3ff 100%);
+            border: 1px solid #eef2ff;
+            border-radius: 16px;
+            padding: 15px 20px;
+            margin-top: 25px;
+            margin-bottom: 25px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .amount-title {
+            font-size: 14px;
+            font-weight: 600;
+            color: #718096;
+            margin: 0;
+        }
+
+        .amount-value {
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--primary-color);
+            margin: 0;
+        }
+
+        .insufficient-badge {
+            background: #fee2e2;
+            color: #ef4444;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            font-size: 11px;
+            font-weight: 600;
+            display: inline-block;
+            margin-left: 8px;
+        }
     </style>
 </head>
 <body>
@@ -188,9 +314,9 @@
                     <span class="text-secondary">Visiting Charge (Paid)</span>
                     <span class="text-success">- ₹{{ "%.2f"|format(vc) }}</span>
                 </div>
-                
+
                 <div class="bill-item">
-                    <span class="text-secondary">Work Charge</span>
+                    <span class="text-secondary">Service Charge</span>
                     <span class="fw-bold">₹{{ "%.2f"|format(wc) }}</span>
                 </div>
 
@@ -199,49 +325,70 @@
                     <span>₹{{ "%.2f"|format(wc) }}</span>
                 </div>
 
-                <div class="breakdown-box">
-                    <span class="breakdown-title">Transaction Breakdown</span>
-                    <div class="breakdown-item">
-                        <span>Platform Fee (15%)</span>
-                        <span>₹{{ "%.2f"|format(plat_fee) }}</span>
-                    </div>
-                    <div class="breakdown-item">
-                        <span>Labour Earnings (85%)</span>
-                        <span>₹{{ "%.2f"|format(labour_earnings) }}</span>
-                    </div>
-                </div>
+                <form action="{{ url_for('process_final_payment', booking_id=booking.id) }}" method="POST" id="payment-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <h6 class="text-uppercase fw-bold text-muted small mb-3 tracking-wider">Payment Options</h6>
 
-                <div class="mt-4 p-3 rounded-4 border {% if wallet_balance >= wc %}bg-light{% else %}bg-danger bg-opacity-10 border-danger{% endif %}">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <div>
-                            <small class="text-muted d-block">Your Wallet Balance</small>
-                            <span class="fw-bold {% if wallet_balance < wc %}text-danger{% endif %}">₹{{ "%.2f"|format(wallet_balance) }}</span>
+                    <!-- Option 1: Pay from Wallet -->
+                    <div class="payment-method-card {% if wallet_balance < wc %}disabled{% else %}selected{% endif %}" id="wallet-card">
+                        <div class="d-flex align-items-center w-100">
+                            <input type="radio" name="payment_method" value="wallet" id="method-wallet" class="form-check-input me-3"
+                                   {% if wallet_balance < wc %}disabled{% else %}checked{% endif %}>
+                            <div class="method-icon me-3">
+                                <i class="bi bi-wallet2"></i>
+                            </div>
+                            <div class="method-details">
+                                <div class="method-title">
+                                    Pay from Wallet
+                                    {% if wallet_balance < wc %}
+                                    <span class="insufficient-badge">Insufficient</span>
+                                    {% endif %}
+                                </div>
+                                <div class="method-desc">
+                                    Current Balance: <span class="fw-bold text-dark">₹{{ "%.2f"|format(wallet_balance) }}</span>
+                                </div>
+                            </div>
                         </div>
-                        {% if wallet_balance < wc %}
-                        <a href="{{ url_for('wallet_history') }}" class="btn btn-sm btn-danger rounded-pill px-3">Add Money</a>
-                        {% endif %}
                     </div>
-                </div>
 
-                <form action="{{ url_for('pay_final_work', booking_id=booking.id) }}" method="GET">
-                    {% if wallet_balance >= wc %}
-                    <button type="submit" class="btn btn-pay">
-                        Confirm & Pay ₹{{ "%.2f"|format(wc) }}
+                    <!-- Option 2: Pay Online Now -->
+                    <div class="payment-method-card {% if wallet_balance < wc %}selected{% endif %}" id="online-card">
+                        <div class="d-flex align-items-center w-100">
+                            <input type="radio" name="payment_method" value="online" id="method-online" class="form-check-input me-3"
+                                   {% if wallet_balance < wc %}checked{% endif %}>
+                            <div class="method-icon me-3">
+                                <i class="bi bi-lightning-charge-fill text-warning"></i>
+                            </div>
+                            <div class="method-details">
+                                <div class="method-title">Pay Online Now</div>
+                                <div class="method-desc">Razorpay / UPI / Card / NetBanking</div>
+                                <div class="payment-icons">
+                                    <span class="badge bg-light text-secondary border"><i class="bi bi-credit-card text-primary me-1"></i>Card</span>
+                                    <span class="badge bg-light text-secondary border"><i class="bi bi-qr-code text-success me-1"></i>UPI</span>
+                                    <span class="badge bg-light text-secondary border"><i class="bi bi-bank text-info me-1"></i>NetBanking</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Amount Payable -->
+                    <div class="amount-payable-card">
+                        <p class="amount-title">Amount Payable</p>
+                        <p class="amount-value">₹{{ "%.2f"|format(wc) }}</p>
+                    </div>
+
+                    <button type="submit" class="btn btn-pay" id="btn-submit-payment">
+                        <i class="bi bi-shield-check me-2"></i> Pay Now
                     </button>
-                    {% else %}
-                    <button type="button" class="btn btn-pay opacity-50" disabled>
-                        Insufficient Balance
-                    </button>
-                    {% endif %}
                 </form>
 
-                <div class="secure-badge">
-                    <i class="bi bi-shield-lock-fill"></i>
+                <div class="secure-badge mt-4">
+                    <i class="bi bi-shield-lock-fill text-success"></i>
                     <span>Secure 256-bit SSL Encrypted Payment</span>
                 </div>
             </div>
         </div>
-        
+
         <div class="text-center mt-4">
             <a href="{{ url_for('customer_bookings') }}" class="text-decoration-none text-secondary small">
                 <i class="bi bi-arrow-left me-1"></i> Back to My Bookings
@@ -250,5 +397,53 @@
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            const walletCard = document.getElementById('wallet-card');
+            const onlineCard = document.getElementById('online-card');
+            const walletRadio = document.getElementById('method-wallet');
+            const onlineRadio = document.getElementById('method-online');
+
+            if (walletCard && !walletCard.classList.contains('disabled')) {
+                walletCard.addEventListener('click', function(e) {
+                    // Check if user clicked direct radio, let default behavior take place
+                    if (e.target !== walletRadio) {
+                        walletRadio.checked = true;
+                    }
+                    walletCard.classList.add('selected');
+                    onlineCard.classList.remove('selected');
+                });
+            }
+
+            if (onlineCard) {
+                onlineCard.addEventListener('click', function(e) {
+                    if (e.target !== onlineRadio) {
+                        onlineRadio.checked = true;
+                    }
+                    onlineCard.classList.add('selected');
+                    if (walletCard) walletCard.classList.remove('selected');
+                });
+            }
+
+            // Support radio button change triggers as well
+            if (walletRadio) {
+                walletRadio.addEventListener('change', function() {
+                    if (this.checked) {
+                        walletCard.classList.add('selected');
+                        onlineCard.classList.remove('selected');
+                    }
+                });
+            }
+
+            if (onlineRadio) {
+                onlineRadio.addEventListener('change', function() {
+                    if (this.checked) {
+                        onlineCard.classList.add('selected');
+                        if (walletCard) walletCard.classList.remove('selected');
+                    }
+                });
+            }
+        });
+    </script>
 </body>
 </html>

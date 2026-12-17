@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Profile | LabourMitra</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { background-color: #f4f7fe; overflow-x: hidden; min-height: 100vh; }
+        .form-card { background: white; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.05); }
+        .section-title { font-weight: 700; color: #673ab7; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 20px; }
+        .profile-img-preview { width: 120px; height: 120px; object-fit: cover; border-radius: 50%; border: 4px solid #fff; box-shadow: 0 5px 15px rgba(0,0,0,0.1); }
+        .btn-touch { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+        @media (max-width: 576px) {
+            .form-card { padding: 20px 16px !important; border-radius: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Responsive Navbar -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow mb-4 sticky-top">
+        <div class="container">
+            <a class="navbar-brand fw-bold fs-4" href="{{ url_for('home') }}">
+                <span style="color:#FFC107;">Labour</span><span class="text-primary">Mitra</span>
+            </a>
+
+            <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="collapse navbar-collapse" id="nav">
+                <ul class="navbar-nav ms-auto align-items-lg-center">
+                    <li class="nav-item">
+                        <a href="{{ url_for('labour_dashboard') }}" class="btn btn-outline-light btn-sm rounded-pill px-3 btn-touch">
+                            <i class="bi bi-arrow-left me-1"></i> Back to Dashboard
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mb-5">
+        <div class="row justify-content-center">
+            <div class="col-lg-10">
+                <div class="form-card p-4 p-md-5">
+                    <h3 class="mb-4 text-center fw-bold text-dark">Update Professional Profile</h3>
+
+                    {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        {% for category, message in messages %}
+                            <div class="alert alert-{{ category }} rounded-3">{{ message }}</div>
+                        {% endfor %}
+                    {% endif %}
+                    {% endwith %}
+
+                    <form action="{{ url_for('update_labour_profile') }}" method="POST" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                        <!-- Basic Info Section -->
+                        <div class="row mb-5">
+                            <div class="col-12">
+                                <h5 class="section-title"><i class="bi bi-person-circle me-2"></i>Personal & Work Info</h5>
+                            </div>
+                            <div class="col-md-3 text-center mb-3">
+                                {% if user.profile_photo %}
+                                <img src="{{ url_for('labour_uploaded_file', filename=user.profile_photo) }}" class="profile-img-preview mb-2" id="previewImg" alt="Profile">
+                                {% else %}
+                                <div class="profile-img-preview mb-2 d-inline-flex align-items-center justify-content-center bg-light text-secondary" id="profilePlaceholder">
+                                    <i class="bi bi-person fs-1"></i>
+                                </div>
+                                <img class="profile-img-preview mb-2 d-none" id="previewImg" alt="Profile preview">
+                                {% endif %}
+                                <div class="mt-2">
+                                    <label for="profile_photo" class="btn btn-sm btn-primary rounded-pill px-3 shadow-sm btn-touch">Change Photo</label>
+                                    <input type="file" name="profile_photo" id="profile_photo" class="d-none" accept=".jpg,.jpeg,.png,.webp" onchange="previewFile(this, 'previewImg')">
+                                </div>
+                            </div>
+                            <div class="col-md-9">
+                                <div class="row g-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-secondary fw-semibold">Full Name</label>
+                                        <input type="text" name="name" class="form-control" value="{{ user.name }}" required>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-secondary fw-semibold">Mobile Number (Login ID)</label>
+                                        <input type="text" class="form-control bg-light" value="{{ user.mobile }}" readonly>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-secondary fw-semibold">Service Category</label>
+                                        <select name="category" class="form-select" required>
+                                            {% for cat in categories %}
+                                            <option value="{{ cat }}" {% if user.category == cat %}selected{% endif %}>{{ cat }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-secondary fw-semibold">City</label>
+                                        <div class="position-relative">
+                                            <input type="text" id="editCitySearch" class="form-control"
+                                                   value="{{ user.city or '' }}" placeholder="Search your city..." autocomplete="off">
+                                            <div id="editCityResults" class="dropdown-menu w-100 shadow" style="display:none; max-height: 200px; overflow-y: auto; position: absolute; z-index: 1050;"></div>
+                                        </div>
+                                        <input type="hidden" name="city" id="editCityHidden" value="{{ user.city or '' }}">
+                                        <input type="hidden" name="latitude" id="editLatHidden" value="{{ user.latitude or '' }}">
+                                        <input type="hidden" name="longitude" id="editLngHidden" value="{{ user.longitude or '' }}">
+                                        <button type="button" class="btn btn-sm btn-outline-success rounded-pill mt-2 w-100" onclick="detectCityGPS()" id="btnEditDetect">
+                                            <i class="bi bi-crosshair me-1"></i> Detect via GPS
+                                        </button>
+                                        <div id="editLocStatus" class="small mt-1 text-center" style="display:none;"></div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small text-secondary fw-semibold">Operational Area</label>
+                                        <select name="area" id="editAreaSelect" class="form-select">
+                                            <option value="">Select Area</option>
+                                            {% if user.area %}
+                                            <option value="{{ user.area }}" selected>{{ user.area }}</option>
+                                            {% endif %}
+                                        </select>
+                                        <input type="text" id="editAreaCustom" class="form-control mt-2"
+                                               style="display:none;" placeholder="Type your area name">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Payout Details Section -->
+                        <div class="row mb-5">
+                            <div class="col-12">
+                                <h5 class="section-title"><i class="bi bi-bank me-2"></i>Payout & Bank Details (Secure)</h5>
+                                <div class="alert alert-info py-2 small mb-4 rounded-3">
+                                    <i class="bi bi-shield-check me-2"></i>These details are only visible to the Admin for processing your verified earnings.
+                                </div>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">UPI ID (e.g., name@okaxis)</label>
+                                <input type="text" name="upi_id" class="form-control" value="{{ user.upi_id or '' }}" placeholder="Enter UPI ID">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">PhonePe / Google Pay Number</label>
+                                <input type="text" name="phonepe_gpay_no" class="form-control" value="{{ user.phonepe_gpay_no or '' }}" placeholder="Enter linked mobile">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">Bank Account Number</label>
+                                <input type="text" name="bank_acc_no" class="form-control" value="{{ user.bank_acc_no or '' }}" placeholder="Enter account number">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">IFSC Code</label>
+                                <input type="text" name="ifsc_code" class="form-control" value="{{ user.ifsc_code or '' }}" placeholder="Enter IFSC code">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">Account Holder Name</label>
+                                <input type="text" name="acc_holder_name" class="form-control" value="{{ user.acc_holder_name or '' }}" placeholder="Name as per Bank">
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label small text-secondary fw-semibold">Upload Passbook / Cancelled Cheque</label>
+                                <input type="file" name="passbook_photo" class="form-control" accept=".jpg,.jpeg,.png,.webp">
+                                {% if user.passbook_photo %}
+                                <div class="mt-2 small text-success">
+                                    <i class="bi bi-check-circle-fill"></i> Passbook already uploaded. <a href="{{ url_for('labour_uploaded_file', filename=user.passbook_photo) }}" target="_blank">View</a>
+                                </div>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div class="text-center">
+                            <button type="submit" class="btn btn-primary px-4 py-3 rounded-pill fw-bold shadow btn-touch">
+                                <i class="bi bi-save me-2"></i> Update Profile & Payment Details
+                            </button>
+                        </div>
+
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/location.js') }}"></script>
+    <script>
+        function previewFile(input, targetId) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const target = document.getElementById(targetId);
+                    target.src = e.target.result;
+                    target.classList.remove('d-none');
+                    const placeholder = document.getElementById('profilePlaceholder');
+                    if (placeholder) placeholder.classList.add('d-none');
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // ───── Dynamic Location for Edit Profile ─────
+        async function detectCityGPS() {
+            const btn = document.getElementById('btnEditDetect');
+            const status = document.getElementById('editLocStatus');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Detecting...';
+            status.style.display = 'block';
+            status.className = 'small mt-1 text-center text-muted';
+            status.textContent = 'Requesting GPS...';
+
+            try {
+                const pos = await LM_Location.detectGPS();
+                status.textContent = 'Identifying city...';
+                const loc = await LM_Location.reverseGeocode(pos.lat, pos.lng);
+                if (loc && loc.city) {
+                    document.getElementById('editCitySearch').value = loc.city;
+                    document.getElementById('editCityHidden').value = loc.city;
+                    document.getElementById('editLatHidden').value = pos.lat;
+                    document.getElementById('editLngHidden').value = pos.lng;
+                    status.className = 'small mt-1 text-center text-success fw-semibold';
+                    const icon = document.createElement('i');
+                    icon.className = 'bi bi-check-circle me-1';
+                    status.replaceChildren(
+                        icon,
+                        document.createTextNode(' ' + loc.city + (loc.state ? ', ' + loc.state : ''))
+                    );
+                    await LM_Location.populateAreaDropdown(document.getElementById('editAreaSelect'), loc.city, loc.area || '');
+                } else {
+                    status.className = 'small mt-1 text-center text-warning';
+                    status.textContent = 'Could not detect. Search manually.';
+                }
+            } catch (err) {
+                status.className = 'small mt-1 text-center text-danger';
+                status.textContent = err.message;
+            }
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-crosshair me-1"></i> Detect via GPS';
+        }
+
+        // Area custom input toggle
+        document.getElementById('editAreaSelect').addEventListener('change', function() {
+            const custom = document.getElementById('editAreaCustom');
+            if (this.value === '__other__') {
+                custom.style.display = 'block';
+                custom.focus();
+            } else {
+                custom.style.display = 'none';
+                custom.value = '';
+            }
+        });
+
+        // On form submit, override area if custom typed
+        document.querySelector('form').addEventListener('submit', function() {
+            const sel = document.getElementById('editAreaSelect');
+            const custom = document.getElementById('editAreaCustom');
+            if (sel.value === '__other__' && custom.value.trim()) {
+                const h = document.createElement('input');
+                h.type = 'hidden'; h.name = 'area'; h.value = custom.value.trim();
+                this.appendChild(h);
+                sel.disabled = true;
+            }
+        });
+
+        // Init city search and load areas on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            LM_Location.attachCitySearch({
+                inputEl: document.getElementById('editCitySearch'),
+                listEl: document.getElementById('editCityResults'),
+                cityField: document.getElementById('editCityHidden'),
+                latField: document.getElementById('editLatHidden'),
+                lngField: document.getElementById('editLngHidden'),
+                onSelect: async function(city) {
+                    await LM_Location.populateAreaDropdown(document.getElementById('editAreaSelect'), city.city, '');
+                }
+            });
+
+            // Load areas for current city
+            const currentCity = '{{ user.city or "" }}';
+            const currentArea = '{{ user.area or "" }}';
+            if (currentCity) {
+                LM_Location.populateAreaDropdown(document.getElementById('editAreaSelect'), currentCity, currentArea);
+            }
+        });
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

@@ -1,14 +1,9 @@
 import pymysql
+from migration_safety import database_config, parse_migration_args
 
-DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "Ankit@@123",
-    "database": "labourmitra"
-}
 
-def migrate():
-    connection = pymysql.connect(**DB_CONFIG)
+def migrate(db_config):
+    connection = pymysql.connect(**db_config)
     try:
         with connection.cursor() as cursor:
             # Add new columns
@@ -22,16 +17,28 @@ def migrate():
             for query in alter_queries:
                 try:
                     cursor.execute(query)
-                    print(f"Executed: {query}")
-                except Exception as e:
-                    print(f"Error or already exists: {e}")
+                except pymysql.err.OperationalError as exc:
+                    if not exc.args or exc.args[0] != 1060:
+                        raise
             
         connection.commit()
         print("Migration for zone and verification completed successfully.")
-    except Exception as e:
-        print(f"Migration failed: {e}")
+    except Exception:
+        connection.rollback()
+        raise
     finally:
         connection.close()
 
+def main(argv=None):
+    args = parse_migration_args(
+        "Add locality and verification document fields",
+        argv=argv,
+    )
+    if args is None:
+        return 0
+    migrate(database_config(__file__))
+    return 0
+
+
 if __name__ == "__main__":
-    migrate()
+    raise SystemExit(main())

@@ -1,0 +1,29 @@
+.shriji-foundation {
+  margin: 0 auto 2rem;
+  padding: 1.25rem;
+  max-width: 1100px;
+}
+.shriji-foundation-inner {
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+  color: #fff;
+  background: linear-gradient(130deg, #123c55, #176c70 60%, #d8a43a);
+  border-radius: 1.25rem;
+  box-shadow: 0 1rem 2.5rem rgba(11, 43, 59, .18);
+}
+.shriji-foundation-eyebrow {
+  display: inline-block;
+  margin-bottom: .65rem;
+  padding: .3rem .7rem;
+  border: 1px solid rgba(255,255,255,.55);
+  border-radius: 999px;
+  font-size: .78rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.shriji-foundation h2 { color: #fff; font-size: clamp(1.35rem, 3vw, 2rem); }
+.shriji-foundation p { max-width: 850px; margin-bottom: 1rem; line-height: 1.75; }
+.shriji-foundation strong, .shriji-foundation small { display: block; }
+.shriji-foundation strong { font-size: 1.05rem; }
+.shriji-foundation small { margin-top: .65rem; color: rgba(255,255,255,.82); }
+.lm-language-form select { min-width: 104px; max-width: 132px; }

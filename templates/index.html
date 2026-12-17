@@ -1,42 +1,35 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ current_language }}">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>LabourMitra | Connecting Talent with Opportunity</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='foundation.css') }}">
 </head>
 
 <body>
 
-  <!-- NAVBAR -->
-  <header class="navbar">
-    <div class="logo">
-      <span class="labour">Labour</span><span class="mitra">Mitra</span>
-    </div>
-
-    <nav>
-      <a href="/">Home</a>
-      <a href="/login">Login</a>
-      <a href="/register">Register</a>
-    </nav>
-  </header>
-  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow">
+  <!-- MAIN NAVBAR -->
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow sticky-top">
     <div class="container">
-      <a class="navbar-brand fw-bold" href="{{ url_for('home') }}">
+      <a class="navbar-brand fw-bold fs-4 d-flex align-items-center" href="{{ url_for('home') }}">
         <span style="color:#FFC107;">Labour</span>
         <span class="text-primary">Mitra</span>
       </a>
 
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav">
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
       </button>
 
       <div class="collapse navbar-collapse" id="nav">
-        <ul class="navbar-nav ms-auto">
+        <ul class="navbar-nav ms-auto align-items-lg-center">
+          <li class="nav-item">
+            <a class="nav-link" href="{{ url_for('home') }}">Home</a>
+          </li>
 
           {% if session.get('role') == 'customer' %}
           <li class="nav-item">
@@ -59,13 +52,21 @@
           </li>
           {% endif %}
 
+          <li class="nav-item px-lg-2">{% include "_language_selector.html" %}</li>
+
           {% if session.get('user_id') %}
           <li class="nav-item">
-            <a class="nav-link text-danger" href="{{ url_for('logout') }}">Logout</a>
+            <form method="POST" action="{{ url_for('logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+              <button type="submit" class="nav-link text-danger fw-semibold border-0 bg-transparent"><i class="bi bi-box-arrow-right me-1"></i>Logout</button>
+            </form>
           </li>
           {% else %}
           <li class="nav-item">
             <a class="nav-link" href="{{ url_for('login') }}">Login</a>
+          </li>
+          <li class="nav-item ms-lg-2 mt-2 mt-lg-0">
+            <a class="btn btn-primary btn-sm px-3 text-white" href="{{ url_for('register') }}">Register</a>
           </li>
           {% endif %}
 
@@ -80,12 +81,12 @@
       <p class="tagline">Trusted & Reliable</p>
       <h1>Find the Right Skill for Your Need</h1>
       <p class="desc">
-        LabourMitra bridges the gap between daily wage labourers and customers, making work discovery seamless and
+        LabourMitra bridges the gap between daily wage labourers and customers, making work discovery seamless, transparent, and
         reliable for everyone.
       </p>
 
       <div class="buttons">
-        <a href="{{ url_for('login') }}" class="btn btn-primary">Find Labour</a>
+        <a href="{{ url_for('login') }}" class="btn btn-primary shadow">Find Labour</a>
         <a href="{{ url_for('register') }}" class="btn btn-outline">Join as Labour</a>
       </div>
     </div>
@@ -149,6 +150,7 @@
 
   <!-- FOOTER -->
   <footer class="footer">
+    {% include "_shriji_foundation.html" %}
     <div class="footer-container">
       <div class="footer-box">
         <h3><span class="labour">Labour</span><span class="mitra">Mitra</span></h3>
@@ -170,7 +172,7 @@
         <h4>Contact Us</h4>
         <p>Email: support@labourmitra.com</p>
         <p>Phone: +91 91234 56789</p>
-        <p>Indore,Madhya Pradesh, India</p>
+        <p>Indore, Madhya Pradesh, India</p>
       </div>
     </div>
 

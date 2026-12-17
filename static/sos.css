@@ -1,0 +1,42 @@
+.sos-launch {
+  position: fixed;
+  z-index: 1040;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  min-height: 54px;
+  border-radius: 999px;
+  padding: .8rem 1.2rem;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+
+.sos-launch:focus-visible,
+#sosSendButton:focus-visible,
+#sosConfirmModal a:focus-visible,
+#sosConfirmModal button:focus-visible {
+  outline: 3px solid #111;
+  outline-offset: 3px;
+}
+
+#sosConfirmModal .modal-content {
+  max-height: min(92vh, 760px);
+  overflow-y: auto;
+}
+
+@media (max-width: 576px) {
+  .sos-launch {
+    right: max(.75rem, env(safe-area-inset-right));
+    bottom: max(.75rem, env(safe-area-inset-bottom));
+    min-height: 56px;
+    padding: .85rem 1.05rem;
+  }
+
+  #sosConfirmModal .modal-dialog {
+    margin: .6rem;
+  }
+
+  #sosConfirmModal .modal-footer > * {
+    width: 100%;
+    min-height: 46px;
+  }
+}

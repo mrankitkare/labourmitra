@@ -1,0 +1,25 @@
+
+.env
+.env.*
+!.env.example
+
+*.sql
+*.sql.gz
+database_backup/
+
+static/uploads/
+uploads/
+
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+*.log
+scratch/
+
+/database.sql
+
+# Local review and editor files
+.vscode/
+otp-review.txt

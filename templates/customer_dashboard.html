@@ -1,27 +1,71 @@
 <!DOCTYPE html>
-<html>
+<html lang="{{ current_language }}">
 
 <head>
-  <title>Customer Dashboard - Auto Match</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Dashboard - LabourMitra</title>
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
-
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="{{ url_for('static', filename='sos.css') }}">
 
   <style>
     body {
-      background: linear-gradient(to right, #f8f9fa, #e9ecef);
+      background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
     }
 
     #map {
-      height: 400px;
+      height: 320px;
       border-radius: 12px;
+      width: 100%;
+      z-index: 1;
+    }
+
+    @media (min-width: 768px) {
+      #map {
+        height: 420px;
+      }
+    }
+
+    .location-box {
+      border: 1px solid #e2e8f0;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      transition: all 0.2s ease;
+    }
+
+    .location-box.success {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+    }
+
+    .location-box.warning {
+      background: #fffbeb;
+      border-color: #fde68a;
+    }
+
+    .location-box.error {
+      background: #fef2f2;
+      border-color: #fecaca;
+    }
+
+    .btn-touch {
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
   </style>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
     let map, userMarker, markersLayer;
+    let locationStatus = 'prompt'; // 'prompt', 'success', 'denied', 'unavailable'
 
     // Prices mapping from backend
     const VISITING_CATS = [
@@ -37,27 +81,130 @@
     };
 
     function initMap() {
-      map = L.map('map').setView([22.7196, 75.8577], 13);
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+      // Default center: Indore, MP
+      const defaultLat = 22.7196;
+      const defaultLng = 75.8577;
+
+      map = L.map('map').setView([defaultLat, defaultLng], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+
       markersLayer = L.layerGroup().addTo(map);
 
-      if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition((position) => {
+      // Allow customer to tap / click on map to set or refine their work location
+      map.on('click', function(e) {
+        setUserLocation(e.latlng.lat, e.latlng.lng, "Pinned on Map");
+      });
+
+    }
+
+    function detectLocation() {
+      const statusBox = document.getElementById('locationStatusBox');
+      const statusText = document.getElementById('locationStatusText');
+      const statusIcon = document.getElementById('locationStatusIcon');
+      const detectBtn = document.getElementById('detectLocBtn');
+
+      if (!navigator.geolocation) {
+        updateLocationUI('error', 'Geolocation not supported by this browser. Please click on the map to set your location.', 'bi-exclamation-octagon');
+        return;
+      }
+
+      updateLocationUI('warning', 'Detecting your GPS location...', 'bi-hourglass-split');
+      if (detectBtn) detectBtn.disabled = true;
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
           const lat = position.coords.latitude;
           const lng = position.coords.longitude;
-          document.getElementById('lat').value = lat;
-          document.getElementById('lng').value = lng;
-          map.setView([lat, lng], 14);
-          userMarker = L.marker([lat, lng], {
-            icon: L.icon({
-              iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
-              shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
-              iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
-            })
-          }).addTo(map).bindPopup("Your Location").openPopup();
-          loadNearbyLabours();
+          setUserLocation(lat, lng, "Detected via GPS");
+          if (detectBtn) detectBtn.disabled = false;
+        },
+        (error) => {
+          if (detectBtn) detectBtn.disabled = false;
+          let msg = "Could not detect location. Tap on the map to pin your work location.";
+          if (error.code === 1) { // PERMISSION_DENIED
+            msg = "Location permission denied. Please allow location access in your browser or click on the map to pin your location.";
+          } else if (error.code === 2) { // POSITION_UNAVAILABLE
+            msg = "GPS signal unavailable. Please ensure location services are enabled, or click on the map.";
+          } else if (error.code === 3) { // TIMEOUT
+            msg = "Location request timed out. Please click 'Detect My Location' again or tap on the map.";
+          }
+          updateLocationUI('warning', msg, 'bi-exclamation-triangle');
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
+        }
+      );
+    }
+
+    function setUserLocation(lat, lng, sourceDesc) {
+      document.getElementById('lat').value = lat.toFixed(7);
+      document.getElementById('lng').value = lng.toFixed(7);
+
+      if (userMarker) {
+        userMarker.setLatLng([lat, lng]);
+      } else {
+        userMarker = L.marker([lat, lng], {
+          draggable: true,
+          icon: L.icon({
+            iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-red.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png',
+            iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
+          })
+        }).addTo(map);
+
+        userMarker.on('dragend', function(e) {
+          const pos = e.target.getLatLng();
+          setUserLocation(pos.lat, pos.lng, "Adjusted Marker");
         });
       }
+
+      userMarker.bindPopup(`<b>Work Location</b><br><small>${sourceDesc}</small><br>Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`).openPopup();
+      map.setView([lat, lng], 15);
+
+      updateLocationUI('success', `Location Set (${sourceDesc}): ${lat.toFixed(4)}, ${lng.toFixed(4)}`, 'bi-check-circle-fill');
+
+      const locWarning = document.getElementById('locationSubmitWarning');
+      if (locWarning) locWarning.style.display = 'none';
+
+      loadNearbyLabours();
+    }
+
+    function updateLocationUI(state, message, iconClass) {
+      const statusBox = document.getElementById('locationStatusBox');
+      const statusText = document.getElementById('locationStatusText');
+      const statusIcon = document.getElementById('locationStatusIcon');
+
+      if (statusBox) {
+        statusBox.className = 'location-box ' + state;
+      }
+      if (statusText) {
+        statusText.innerText = message;
+      }
+      if (statusIcon) {
+        statusIcon.className = 'bi ' + iconClass + ' me-1';
+      }
+    }
+
+    function validateBookingForm(event) {
+      const lat = document.getElementById('lat').value;
+      const lng = document.getElementById('lng').value;
+      const locWarning = document.getElementById('locationSubmitWarning');
+
+      if (!lat || !lng) {
+        if (locWarning) {
+          locWarning.style.display = 'block';
+          locWarning.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i> <strong>Location Needed:</strong> Please allow GPS permission or tap on the map to pin your work location before booking.';
+        }
+        detectLocation();
+        event.preventDefault();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return false;
+      }
+      return true;
     }
 
     function loadNearbyLabours() {
@@ -65,6 +212,7 @@
       const lat = document.getElementById('lat').value;
       const lng = document.getElementById('lng').value;
       if (!lat || !lng) return;
+
       fetch(`/api/nearby_labours?lat=${lat}&lng=${lng}&category=${encodeURIComponent(cat)}`)
         .then(res => res.json())
         .then(data => {
@@ -72,8 +220,64 @@
           data.forEach(labour => {
             if (labour.latitude && labour.longitude) {
               const iconColor = labour.available ? 'green' : 'grey';
-              const statusBadge = labour.available ? '<span class="badge bg-success">Available</span>' : '<span class="badge bg-danger">Busy</span>';
-              
+
+              const popup = document.createElement('div');
+              popup.className = 'text-center p-1';
+
+              const avatar = document.createElement('img');
+              avatar.src = labour.profile_photo
+                ? `/profile-photo/${encodeURIComponent(labour.id)}`
+                : `https://ui-avatars.com/api/?name=${encodeURIComponent(labour.name || '')}&background=random`;
+              avatar.className = 'rounded-circle mb-2 shadow-sm';
+              avatar.alt = 'Profile';
+              avatar.style.width = '50px';
+              avatar.style.height = '50px';
+              avatar.style.objectFit = 'cover';
+              popup.append(avatar, document.createElement('br'));
+
+              const name = document.createElement('b');
+              name.textContent = labour.name || '';
+              const verified = document.createElement('i');
+              verified.className = 'bi bi-patch-check-fill text-primary';
+              verified.title = 'Verified';
+              name.append(' ', verified);
+              popup.append(name, ' ');
+
+              const status = document.createElement('span');
+              status.className = `badge ${labour.available ? 'bg-success' : 'bg-danger'}`;
+              status.textContent = labour.available ? 'Available' : 'Busy';
+              popup.append(status, document.createElement('br'));
+
+              const category = document.createElement('span');
+              category.className = 'text-secondary small';
+              category.textContent = labour.category || '';
+              popup.append(category, document.createElement('br'));
+
+              const ratingValue = Number(labour.average_rating || 0);
+              const reviewCount = Number(labour.total_reviews || 0);
+              const rating = document.createElement('span');
+              rating.className = 'badge bg-warning text-dark mt-1';
+              rating.textContent = `⭐ ${Number.isFinite(ratingValue) ? ratingValue.toFixed(1) : '0.0'} (${Number.isFinite(reviewCount) ? reviewCount : 0} Reviews)`;
+              popup.append(rating, document.createElement('br'));
+
+              if (labour.mobile) {
+                const phone = document.createElement('a');
+                const dialNumber = String(labour.mobile).replace(/[^+\d]/g, '');
+                phone.href = `tel:${dialNumber}`;
+                phone.className = 'btn btn-sm btn-outline-success mt-2';
+                phone.textContent = `Call ${labour.mobile}`;
+                popup.appendChild(phone);
+              }
+
+              const reviewsButton = document.createElement('button');
+              reviewsButton.type = 'button';
+              reviewsButton.className = 'btn btn-sm btn-outline-primary mt-2';
+              reviewsButton.textContent = 'View Reviews';
+              reviewsButton.addEventListener('click', () => {
+                showReviews(labour.id, labour.name || '');
+              });
+              popup.appendChild(reviewsButton);
+
               L.marker([labour.latitude, labour.longitude], {
                 icon: L.icon({
                   iconUrl: `https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-${iconColor}.png`,
@@ -81,18 +285,12 @@
                   iconSize: [25, 41], iconAnchor: [12, 41], popupAnchor: [1, -34], shadowSize: [41, 41]
                 })
               })
-                .bindPopup(`
-                  <div class="text-center">
-                    <b>${labour.name} <i class="bi bi-patch-check-fill text-primary" title="Verified"></i></b> ${statusBadge}<br>
-                    <span class="text-secondary">${labour.category}</span><br>
-                    <span class="badge bg-warning text-dark mt-1">⭐ ${parseFloat(labour.average_rating || 0).toFixed(1)} (${labour.total_reviews || 0} Reviews)</span><br>
-                    <button class="btn btn-sm btn-outline-primary mt-2" onclick="showReviews(${labour.id}, '${labour.name}')">View Reviews</button>
-                  </div>
-                `)
+                .bindPopup(popup)
                 .addTo(markersLayer);
             }
           });
-        });
+        })
+        .catch(err => console.error("Error fetching nearby labours:", err));
     }
 
     function toggleOptions() {
@@ -164,10 +362,17 @@
             `;
       }
     }
+
     function showReviews(labourId, name) {
-      document.getElementById("reviewModalLabel").innerText = name + " - Reviews";
+      document.getElementById("reviewModalLabel").textContent = name + " - Reviews";
       const content = document.getElementById("reviewModalContent");
-      content.innerHTML = '<div class="text-center"><div class="spinner-border text-primary" role="status"></div></div>';
+      const loading = document.createElement('div');
+      loading.className = 'text-center py-4';
+      const spinner = document.createElement('div');
+      spinner.className = 'spinner-border text-primary';
+      spinner.setAttribute('role', 'status');
+      loading.appendChild(spinner);
+      content.replaceChildren(loading);
 
       let modal = new bootstrap.Modal(document.getElementById('reviewModal'));
       modal.show();
@@ -176,24 +381,45 @@
         .then(res => res.json())
         .then(reviews => {
           if (reviews.length === 0) {
-            content.innerHTML = '<div class="alert alert-info">No reviews yet.</div>';
+            const emptyState = document.createElement('div');
+            emptyState.className = 'alert alert-info my-2';
+            emptyState.textContent = 'No reviews recorded yet for this worker.';
+            content.replaceChildren(emptyState);
             return;
           }
-          let html = '';
+          const reviewItems = document.createDocumentFragment();
           reviews.forEach(r => {
-            let stars = '⭐'.repeat(r.rating);
-            html += `
-                    <div class="mb-3 border-bottom pb-2">
-                        <div class="d-flex justify-content-between">
-                            <strong>${r.customer_name}</strong>
-                            <small class="text-muted">${r.date}</small>
-                        </div>
-                        <div class="text-warning">${stars}</div>
-                        <p class="mb-0 mt-1 small">${r.comment || ''}</p>
-                    </div>
-                  `;
+            const review = document.createElement('div');
+            review.className = 'mb-3 border-bottom pb-2';
+            const header = document.createElement('div');
+            header.className = 'd-flex justify-content-between align-items-center';
+            const customer = document.createElement('strong');
+            customer.textContent = r.customer_name || '';
+            const date = document.createElement('small');
+            date.className = 'text-muted';
+            date.textContent = r.date || '';
+            header.append(customer, date);
+
+            const stars = document.createElement('div');
+            stars.className = 'text-warning';
+            const rating = Number(r.rating);
+            stars.textContent = Number.isInteger(rating) && rating >= 1 && rating <= 5
+              ? '⭐'.repeat(rating)
+              : '';
+
+            const comment = document.createElement('p');
+            comment.className = 'mb-0 mt-1 small';
+            comment.textContent = r.comment || '';
+            review.append(header, stars, comment);
+            reviewItems.appendChild(review);
           });
-          content.innerHTML = html;
+          content.replaceChildren(reviewItems);
+        })
+        .catch(() => {
+          const errorState = document.createElement('div');
+          errorState.className = 'alert alert-danger';
+          errorState.textContent = 'Error loading reviews.';
+          content.replaceChildren(errorState);
         });
     }
   </script>
@@ -202,9 +428,9 @@
 <body onload="initMap()">
 
   <!-- Reviews Modal -->
-  <div class="modal fade" id="reviewModal" tabindex="-1">
+  <div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-      <div class="modal-content">
+      <div class="modal-content rounded-4 border-0 shadow">
         <div class="modal-header bg-light">
           <h5 class="modal-title fw-bold" id="reviewModalLabel">Labour Reviews</h5>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -213,31 +439,47 @@
           Loading...
         </div>
         <div class="modal-footer">
-          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-secondary rounded-pill px-4" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
     </div>
   </div>
 
-  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow">
+  <!-- RESPONSIVE NAVBAR -->
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow sticky-top">
     <div class="container">
-      <a class="navbar-brand fw-bold" href="{{ url_for('home') }}"><span style="color:#FFC107;">Labour</span><span
-          class="text-primary">Mitra</span></a>
+      <a class="navbar-brand fw-bold fs-4" href="{{ url_for('home') }}">
+        <span style="color:#FFC107;">Labour</span><span class="text-primary">Mitra</span>
+      </a>
+
+      <!-- Mobile Navbar Toggler -->
+      <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+
       <div class="collapse navbar-collapse" id="nav">
-        <ul class="navbar-nav ms-auto">
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('customer_dashboard') }}">Dashboard</a></li>
-          <li class="nav-item"><a class="nav-link" href="{{ url_for('customer_bookings') }}">My Bookings</a></li>
-          <li class="nav-item"><a class="nav-link text-danger" href="{{ url_for('logout') }}">Logout</a></li>
+        <ul class="navbar-nav ms-auto align-items-lg-center">
+          <li class="nav-item"><a class="nav-link active" href="{{ url_for('customer_dashboard') }}"><i class="bi bi-grid-fill me-1"></i> <span data-i18n="dashboard">{{ t('dashboard') }}</span></a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('customer_bookings') }}"><i class="bi bi-calendar-check me-1"></i> <span data-i18n="my_bookings">{{ t('my_bookings') }}</span></a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('wallet_history') }}"><i class="bi bi-wallet2 me-1"></i> <span data-i18n="wallet">{{ t('wallet') }}</span></a></li>
+          <li class="nav-item"><a class="nav-link" href="{{ url_for('customer_complaints') }}" data-i18n="complaints">{{ t('complaints') }}</a></li>
+          <li class="nav-item px-lg-2">{% include "_language_selector.html" %}</li>
+          <li class="nav-item ms-lg-2 mt-2 mt-lg-0">
+            <form method="POST" action="{{ url_for('logout') }}">
+              <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+              <button type="submit" class="nav-link text-danger fw-semibold border-0 bg-transparent"><i class="bi bi-box-arrow-right me-1"></i> <span data-i18n="logout">{{ t('logout') }}</span></button>
+            </form>
+          </li>
         </ul>
       </div>
     </div>
   </nav>
 
-  <div class="container mt-5">
+  <div class="container mt-4 mb-5">
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     {% for category, message in messages %}
-    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+    <div class="alert alert-{{ category }} alert-dismissible fade show rounded-3 shadow-sm" role="alert">
       {{ message }}
       <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
@@ -245,44 +487,84 @@
     {% endif %}
     {% endwith %}
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-      <h3>Book Nearby Labour</h3>
-      <span class="text-muted">Welcome {{ name }}</span>
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+      <div>
+        <h3 class="fw-bold mb-1" data-i18n="find_labour">{{ t('find_labour') }}</h3>
+        <p class="text-secondary small mb-0">Set your work location & connect with available skilled workers</p>
+      </div>
+      <div class="badge bg-light text-dark border px-3 py-2 fs-6 shadow-sm">
+        <i class="bi bi-person-circle me-1 text-primary"></i> {{ name }}
+      </div>
     </div>
 
-    <div class="row">
-      <div class="col-md-7 mb-4">
-        <div class="card shadow border-0 p-2">
+    <div class="row g-4">
+      <!-- Left Column: Map & Nearby Workers -->
+      <div class="col-lg-7">
+        <div class="card shadow-sm border-0 p-3 rounded-4 bg-white">
+          <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+            <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-geo-alt-fill text-danger me-1"></i> Live Work Location Map</h6>
+            <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-3" id="detectLocBtn" onclick="detectLocation()">
+              <i class="bi bi-crosshair me-1"></i> Detect My Location
+            </button>
+          </div>
+
           <div id="map"></div>
-          <div class="text-center mt-2 small text-muted"><span style="color:red">📍 Red</span>: Your Location | <span>📍
-              Blue</span>: Available Labours</div>
+
+          <div class="d-flex justify-content-around flex-wrap gap-2 mt-3 pt-2 border-top small text-muted text-center">
+            <span><span class="text-danger fw-bold">📍 Red:</span> Your Work Location</span>
+            <span><span class="text-success fw-bold">📍 Green:</span> Available Labour</span>
+            <span><span class="text-secondary fw-bold">📍 Grey:</span> Busy Labour</span>
+          </div>
+          <small class="text-center text-secondary d-block mt-1" style="font-size: 0.75rem;">
+            Tip: You can tap or click anywhere on the map to place/adjust your exact work location pin.
+          </small>
         </div>
       </div>
 
-      <div class="col-md-5">
+      <!-- Right Column: Wallet & Booking Details -->
+      <div class="col-lg-5">
+        <!-- Wallet Card -->
         <div class="card shadow p-4 mb-4 border-0 rounded-4 text-white" style="background: linear-gradient(135deg, #673ab7, #512da8);">
           <div class="d-flex justify-content-between align-items-center">
             <div>
-              <p class="mb-0 small text-white-50 text-uppercase letter-spacing-1">Wallet Balance</p>
+              <p class="mb-0 small text-white-50 text-uppercase letter-spacing-1" data-i18n="wallet_balance">{{ t('wallet_balance') }}</p>
               <h2 class="fw-bold mb-0">₹{{ "%.2f"|format(wallet_balance) }}</h2>
             </div>
-            <a href="{{ url_for('wallet_history') }}" class="btn btn-light btn-sm fw-bold rounded-pill px-3 shadow-sm">
-              <i class="bi bi-wallet2 me-1"></i> Manage
+            <a href="{{ url_for('wallet_history') }}" class="btn btn-light btn-sm fw-bold rounded-pill px-3 shadow-sm btn-touch">
+              <i class="bi bi-wallet2 me-1"></i> <span data-i18n="manage">{{ t('manage') }}</span>
             </a>
           </div>
         </div>
 
-        <div class="card shadow p-4 mb-4 border-0 rounded-4">
-          <h5 class="fw-bold mb-3">Service Details</h5>
+        <!-- Service Booking Form Card -->
+        <div class="card shadow p-4 mb-4 border-0 rounded-4 bg-white">
+          <h5 class="fw-bold mb-3 text-dark">Service Details</h5>
 
-          <form action="{{ url_for('prepare_booking') }}" method="POST">
-            <input type="hidden" name="customer_latitude" id="lat" required>
-            <input type="hidden" name="customer_longitude" id="lng" required>
+          <!-- Location Status Indicator Box -->
+          <div id="locationStatusBox" class="location-box warning">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div class="small">
+                <i id="locationStatusIcon" class="bi bi-hourglass-split me-1 text-primary"></i>
+                <span id="locationStatusText" class="fw-semibold">Detecting your location...</span>
+              </div>
+              <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none fw-semibold" onclick="detectLocation()">
+                Retry GPS
+              </button>
+            </div>
+          </div>
+
+          <div id="locationSubmitWarning" class="alert alert-danger py-2 small mb-3" style="display: none;"></div>
+
+          <form action="{{ url_for('prepare_booking') }}" method="POST" onsubmit="return validateBookingForm(event)">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <!-- Hidden coordinates fields (populated via Geolocation or Map Pin) -->
+            <input type="hidden" name="customer_latitude" id="lat">
+            <input type="hidden" name="customer_longitude" id="lng">
 
             <div class="mb-3">
-              <label class="form-label small text-secondary">Service Category</label>
-              <select name="category" id="categorySelect" class="form-select" onchange="toggleOptions()" required>
-                <option value="">Select Category</option>
+              <label class="form-label small text-secondary fw-semibold" data-i18n="service_category">{{ t('service_category') }}</label>
+              <select name="category" id="categorySelect" class="form-select py-2.5" onchange="toggleOptions()" required>
+                <option value="" data-i18n="category_select">{{ t('category_select') }}</option>
                 {% for cat in CATEGORIES %}
                 <option value="{{ cat }}">{{ cat }}</option>
                 {% endfor %}
@@ -290,8 +572,8 @@
             </div>
 
             <div class="mb-3" id="electrician_opts" style="display:none;">
-              <label class="form-label small text-secondary">Specific Problem Type</label>
-              <select name="service_type" id="service_type" class="form-select">
+              <label class="form-label small text-secondary fw-semibold" data-i18n="specific_problem">{{ t('specific_problem') }}</label>
+              <select name="service_type" id="service_type" class="form-select py-2.5">
                 <option value="">Select specific issue</option>
                 {% for s in ELECTRICIAN_SERVICES %}
                 <option value="{{ s }}">{{ s }}</option>
@@ -300,34 +582,43 @@
             </div>
 
             <div class="mb-3" id="hourly_opts" style="display:none;">
-              <label class="form-label small text-secondary">Booking Duration</label>
-              <select name="booking_type" id="booking_type" class="form-select" onchange="updateHourlyPrice()">
+              <label class="form-label small text-secondary fw-semibold" data-i18n="booking_duration">{{ t('booking_duration') }}</label>
+              <select name="booking_type" id="booking_type" class="form-select py-2.5" onchange="updateHourlyPrice()">
                 <option value="">Select Duration</option>
                 <option value="full_day">Full Day Work</option>
                 <option value="hourly">Hourly Work</option>
               </select>
               <div id="booking_hours_div" class="mt-2" style="display:none;">
-                <label class="form-label small text-secondary">Number of Hours</label>
+                <label class="form-label small text-secondary fw-semibold" data-i18n="number_hours">{{ t('number_hours') }}</label>
                 <input type="number" name="selected_hours" id="selected_hours" class="form-control" min="1" max="12"
                   value="1" onchange="updateHourlyPrice()" onkeyup="updateHourlyPrice()">
               </div>
             </div>
 
             <div class="mb-3">
-              <label class="form-label small text-secondary">Service Date</label>
-              <input type="date" name="booking_date" class="form-control" required>
+              <label class="form-label small text-secondary fw-semibold" data-i18n="service_date">{{ t('service_date') }}</label>
+              <input type="date" name="booking_date" class="form-control py-2.5" required>
             </div>
 
-            <div class="pricing-section bg-light p-3 rounded-3 my-4 border text-center" id="pricing_info">
+            <div class="mb-3">
+              <label class="form-label small text-secondary fw-semibold" data-i18n="select_area">{{ t('select_area') }}</label>
+              <select name="area" id="areaSelect" class="form-select py-2.5" required>
+                <option value="" data-i18n="choose_area">{{ t('choose_area') }}</option>
+                {% for area in AREAS %}
+                <option value="{{ area }}" {% if user.area == area %}selected{% endif %}>{{ area }}</option>
+                {% endfor %}
+              </select>
+              <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">
+                <i class="bi bi-info-circle me-1"></i> Exact GPS coordinates above will be passed directly to your assigned labour for Google Maps navigation.
+              </small>
+            </div>
+
+            <div class="pricing-section bg-light p-3 rounded-3 my-3 border text-center" id="pricing_info">
               <small class="text-muted">Select a category to view pricing.</small>
             </div>
 
-            <div class="alert alert-info py-2 mb-3 mt-2 text-center" style="font-size: 0.85rem;">
-              Platform request fee: <strong>₹10</strong> (Refunded if no one accepts)
-            </div>
-
-            <button class="btn btn-primary w-100 rounded-pill py-3 shadow-sm fw-bold" style="font-size:1.1rem">
-              Pay ₹10 & Book Now
+            <button type="submit" class="btn btn-primary w-100 rounded-pill py-3 shadow fw-bold btn-touch" style="font-size: 1.05rem;" data-i18n="book_now">
+              {{ t('book_now') }}
             </button>
           </form>
         </div>
@@ -335,7 +626,9 @@
     </div>
   </div>
 
+  {% include "_sos_widget.html" %}
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ url_for('static', filename='sos.js') }}" defer></script>
 </body>
 
 </html>

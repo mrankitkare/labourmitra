@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="{{ current_language }}"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ t('invoice') }} {{ invoice.number }} | LabourMitra</title>
+  <style>
+    body{font-family:Arial,sans-serif;color:#182330;background:#f3f5f7;margin:0;padding:24px}.invoice{max-width:850px;margin:auto;background:white;padding:clamp(20px,5vw,48px);border:1px solid #dce2e8;border-radius:14px}
+    .row{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap}.muted{color:#5d6975}.brand{color:#135b64;font-size:1.5rem;font-weight:800}.table{width:100%;border-collapse:collapse;margin:24px 0}.table th,.table td{border-bottom:1px solid #e3e8ed;text-align:left;padding:12px 8px}.table th:last-child,.table td:last-child{text-align:right}.total{font-size:1.25rem;font-weight:700}.actions{display:flex;gap:10px;margin:18px auto;max-width:850px}.actions a,.actions button{padding:11px 16px;border:0;border-radius:8px;background:#135b64;color:#fff;text-decoration:none;cursor:pointer}
+    @media print{body{background:white;padding:0}.invoice{border:0;border-radius:0;max-width:none;padding:0}.actions{display:none}}
+  </style>
+</head><body>
+{% if not download %}<div class="actions"><button type="button" onclick="window.print()" data-i18n="print_invoice">{{ t('print_invoice') }}</button><a href="{{ url_for('download_booking_invoice', booking_id=invoice.booking.id) }}" data-i18n="download_invoice">{{ t('download_invoice') }}</a></div>{% endif %}
+<main class="invoice">
+  <div class="row"><div><div class="brand">LabourMitra</div><p class="muted mb-0">{{ t('invoice') }}</p></div>
+    <div><strong>Invoice No.</strong> {{ invoice.number }}<br><strong>Booking ID</strong> #{{ invoice.booking.id }}<br><strong>Date</strong> {{ invoice.booking.created_at or invoice.booking.booking_date }}</div></div>
+  <hr>
+  <div class="row"><div><strong>Customer</strong><br>{{ invoice.booking.customer_name }}<br>{{ invoice.booking.customer_mobile }}</div>
+    <div><strong>Labour / Service Provider</strong><br>{{ invoice.booking.labour_name or 'Assigned worker' }}<br>{{ invoice.booking.labour_mobile or '' }}</div></div>
+  <p class="mt-4"><strong>Service:</strong> {{ invoice.booking.service_type or invoice.booking.category }}<br><strong>Booking date:</strong> {{ invoice.booking.booking_date }}</p>
+  <table class="table"><thead><tr><th>Charge</th><th>Payment status</th><th>Amount (INR)</th></tr></thead><tbody>
+    {% for component in invoice.components %}<tr><td>{{ component.label }}</td><td>{{ component.status }}</td><td>₹{{ '%.2f'|format(component.amount) }}</td></tr>{% endfor %}
+    <tr><td>Discount</td><td>—</td><td>{{ 'No discount recorded' if invoice.discount is none else '₹%.2f'|format(invoice.discount) }}</td></tr>
+  </tbody><tfoot><tr class="total"><td colspan="2">Total paid from recorded booking/payment entries</td><td>₹{{ '%.2f'|format(invoice.total) }}</td></tr></tfoot></table>
+  <p><strong>Overall payment status:</strong> {{ invoice.payment_status }}</p>
+  <p class="muted small">Amounts shown come from the existing booking and payment ledger records. This invoice does not create a payment or change wallet/Razorpay records.</p>
+</main></body></html>

@@ -1,0 +1,36 @@
+<section id="adminEmergencyPanel"
+  data-list-url="{{ url_for('api_admin_emergency_alerts') }}"
+  data-status-url-prefix="{{ url_for('update_emergency_alert_status', alert_id=0) }}"
+  data-csrf-token="{{ admin_csrf_token }}">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill text-danger me-2" aria-hidden="true"></i>Emergency SOS alerts</h2>
+      <p class="text-muted mb-0">Private details and optional GPS are visible to administrators only.</p>
+    </div>
+    <span class="badge bg-danger fs-6" id="emergencyActiveCount">Loading…</span>
+  </div>
+  <div id="emergencyPanelMessage" class="alert d-none" role="status" aria-live="polite"></div>
+  <div class="card border-0 shadow-sm">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Alert</th>
+              <th scope="col">Affected user</th>
+              <th scope="col">Role / booking</th>
+              <th scope="col">Reported</th>
+              <th scope="col">Location</th>
+              <th scope="col">Status history</th>
+              <th scope="col">Update</th>
+            </tr>
+          </thead>
+          <tbody id="emergencyAlertRows">
+            <tr><td colspan="7" class="text-center text-muted py-4">Loading emergency history…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <p class="small text-muted mt-3">New alerts are checked every five seconds while this admin page is open. This dashboard notification does not contact emergency services.</p>
+</section>

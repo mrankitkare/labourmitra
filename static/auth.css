@@ -15,27 +15,35 @@
   font-family: 'Inter', sans-serif;
 }
 
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   min-height: 100vh;
+  min-height: 100dvh;
   background: var(--bg-gradient);
   display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 20px;
+  padding: 24px 16px;
 }
 
 .auth-container {
   background: var(--white);
   width: 100%;
-  max-width: 400px;
-  padding: 40px;
+  max-width: 440px;
+  padding: 36px 30px;
   border-radius: 20px;
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  margin: auto;
 }
 
 .brand {
   text-align: center;
-  margin-bottom: 32px;
+  margin-bottom: 28px;
   font-size: 28px;
   font-weight: 700;
 }
@@ -55,8 +63,9 @@ body {
 
 .auth-container input,
 .auth-container select {
-  margin-bottom: 20px;
-  padding: 14px 16px;
+  width: 100%;
+  margin-bottom: 18px;
+  padding: 13px 16px;
   font-size: 15px;
   border-radius: 10px;
   border: 1px solid #e2e8f0;
@@ -75,13 +84,17 @@ body {
   background: var(--primary);
   color: white;
   border: none;
-  padding: 16px;
+  padding: 14px 20px;
   border-radius: 10px;
   font-size: 16px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
-  margin-top: 10px;
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
 }
 
 .auth-container button:hover {
@@ -116,4 +129,33 @@ body {
   font-size: 14px;
   font-weight: 500;
   border: 1px solid #fee2e2;
+}
+
+/* Mobile Responsive */
+@media (max-width: 480px) {
+  body {
+    padding: 16px 12px;
+  }
+
+  .auth-container {
+    padding: 28px 18px;
+    border-radius: 16px;
+  }
+
+  .brand {
+    font-size: 24px;
+    margin-bottom: 20px;
+  }
+
+  .auth-container input,
+  .auth-container select {
+    padding: 12px 14px;
+    font-size: 14px;
+    margin-bottom: 14px;
+  }
+
+  .auth-container button {
+    padding: 13px 16px;
+    font-size: 15px;
+  }
 }

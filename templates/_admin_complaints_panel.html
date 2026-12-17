@@ -1,0 +1,26 @@
+<section aria-labelledby="complaintsHeading">
+  <h2 id="complaintsHeading" class="fw-bold mb-4" data-i18n="complaints">{{ t('complaints') }}</h2>
+  {% for complaint in complaints %}
+  <article class="card shadow-sm border-0 mb-3"><div class="card-body">
+    <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+      <div><h3 class="h5 mb-1">#{{ complaint.id }} · {{ complaint.category }} · Booking #{{ complaint.booking_id }}</h3>
+        <div class="small text-muted">{{ complaint.reporter_name }} · {{ complaint.reporter_mobile }} · {{ complaint.reporter_role }} · {{ complaint.created_at }}</div></div>
+      <span class="badge text-bg-warning align-self-start">{{ complaint.status }}</span>
+    </div>
+    <p class="mb-2" style="white-space:pre-wrap">{{ complaint.description }}</p>
+    {% if complaint.evidence_filename %}<a class="btn btn-sm btn-outline-secondary mb-3" href="{{ url_for('complaint_evidence', complaint_id=complaint.id) }}">Download private evidence</a>{% endif %}
+    <form method="post" action="{{ url_for('update_complaint', complaint_id=complaint.id) }}" class="row g-2 align-items-end">
+      <input type="hidden" name="csrf_token" value="{{ admin_csrf_token }}">
+      <div class="col-12 col-md-3"><label class="form-label" for="complaintStatus{{ complaint.id }}">Status</label>
+        <select class="form-select" id="complaintStatus{{ complaint.id }}" name="status">
+          {% for status in ['Open','In Review','Resolved','Rejected'] %}<option value="{{ status }}" {% if complaint.status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-md-7"><label class="form-label" for="complaintNotes{{ complaint.id }}">Investigation / resolution notes</label>
+        <textarea class="form-control" id="complaintNotes{{ complaint.id }}" name="resolution_notes" rows="2" maxlength="5000">{{ complaint.resolution_notes or '' }}</textarea>
+      </div>
+      <div class="col-12 col-md-2"><button class="btn btn-primary w-100" type="submit">Save</button></div>
+    </form>
+  </div></article>
+  {% else %}<p class="text-muted">No complaints have been submitted.</p>{% endfor %}
+</section>
