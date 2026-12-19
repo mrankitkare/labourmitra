@@ -358,7 +358,10 @@ def _decrypt_registration_data(token):
     return data if isinstance(data, dict) else None
 
 # ---------------- APP CONFIG ----------------
-git grep -Il "RAZORPAY" HEAD
+APP_ENV = os.environ.get("APP_ENV", os.environ.get("FLASK_ENV", "development")).strip().lower()
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY") or os.environ.get("FLASK_SECRET_KEY") or "labourmitra-development-secret"
+app.config.update(
     DEBUG=False,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -735,6 +738,167 @@ def close_db(error):
     db = g.pop('db', None)
     if db is not None:
         db.close()
+
+# ---------------- JSON API ----------------
+@app.route("/api/register", methods=["POST"])
+def api_register():
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    mobile = str(data.get("mobile") or "").strip()
+    password = data.get("password")
+    role = str(data.get("role") or "customer").strip().lower()
+
+    if not name or not mobile or not password:
+        return jsonify({"error": "Name, mobile, and password are required."}), 400
+    if not _is_valid_mobile(mobile):
+        return jsonify({"error": "Enter a valid 10-digit mobile number."}), 400
+    if role not in {"customer", "labour"}:
+        return jsonify({"error": "Choose a valid account type."}), 400
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("SELECT id FROM users WHERE mobile=%s", (mobile,))
+        if cursor.fetchone():
+            return jsonify({"error": "Mobile number already registered."}), 409
+
+        cursor.execute(
+            "INSERT INTO users (name, mobile, password, role, verification_status) "
+            "VALUES (%s, %s, %s, %s, %s)",
+            (name, mobile, generate_password_hash(password), role,
+             "pending" if role == "labour" else "approved"),
+        )
+        db.commit()
+        user_id = int(cursor.lastrowid)
+        return jsonify({"id": user_id, "name": name, "mobile": mobile, "role": role}), 201
+    except IntegrityError:
+        db.rollback()
+        return jsonify({"error": "Mobile number already registered."}), 409
+    except Exception:
+        db.rollback()
+        app.logger.exception("API registration failed.")
+        return jsonify({"error": "Registration failed."}), 500
+    finally:
+        cursor.close()
+
+
+@app.route("/api/login", methods=["POST"])
+def api_login():
+    data = request.get_json(silent=True) or {}
+    mobile = str(data.get("mobile") or "").strip()
+    password = data.get("password")
+
+    if not _is_valid_mobile(mobile) or not password:
+        return jsonify({"error": "Invalid mobile number or password."}), 400
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("SELECT * FROM users WHERE mobile=%s", (mobile,))
+        user = cursor.fetchone()
+        if not user or user.get("is_blocked"):
+            return jsonify({"error": "Invalid credentials."}), 401
+        if not check_password_hash(user["password"], password):
+            return jsonify({"error": "Invalid credentials."}), 401
+
+        session.clear()
+        session["user_id"] = int(user["id"])
+        session["name"] = user["name"]
+        session["role"] = user["role"]
+        session["credential_fingerprint"] = _credential_fingerprint(user["password"])
+        return jsonify({
+            "id": int(user["id"]),
+            "name": user["name"],
+            "mobile": user["mobile"],
+            "role": user["role"],
+        })
+    finally:
+        cursor.close()
+
+
+@app.route("/api/bookings", methods=["POST"])
+def api_create_booking():
+    if session.get("role") != "customer":
+        return jsonify({"error": "Authentication required."}), 401
+
+    data = request.get_json(silent=True) or {}
+    category = str(data.get("category") or "").strip()
+    service_type = str(data.get("service_type") or "").strip()
+    booking_date = data.get("booking_date")
+    area = str(data.get("area") or "").strip()
+    booking_type = str(data.get("booking_type") or "").strip()
+    selected_hours = data.get("selected_hours")
+
+    if not category:
+        return jsonify({"error": "Category is required."}), 400
+
+    try:
+        lat = float(data["customer_latitude"]) if data.get("customer_latitude") not in (None, "") else None
+        lng = float(data["customer_longitude"]) if data.get("customer_longitude") not in (None, "") else None
+    except (TypeError, ValueError):
+        return jsonify({"error": "Invalid coordinates."}), 400
+
+    visiting_charge = VISITING_CHARGE if category in VISITING_CHARGE_CATEGORIES else None
+    applied_rate = None
+    estimate_amount = None
+    if category in HOURLY_PRICING:
+        prices = HOURLY_PRICING[category]
+        if booking_type == "full_day":
+            applied_rate = prices["full_day"]
+            estimate_amount = prices["full_day"]
+        else:
+            applied_rate = prices["hourly"]
+            try:
+                estimate_amount = float(selected_hours or 1) * prices["hourly"]
+            except (TypeError, ValueError):
+                estimate_amount = 0
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            INSERT INTO bookings
+            (customer_id, category, service_type, visiting_charge, commission, booking_date,
+             customer_latitude, customer_longitude, area, booking_status, payment_status,
+             booking_type, selected_hours, applied_rate, estimate_amount)
+            VALUES (%s, %s, %s, %s, 0, %s, %s, %s, %s,
+                    'Searching for Labour', 'Pending', %s, %s, %s, %s)
+        """, (
+            int(session["user_id"]), category, service_type or None, visiting_charge,
+            booking_date, lat, lng, area or None, booking_type or None,
+            selected_hours, applied_rate, estimate_amount,
+        ))
+        db.commit()
+        return jsonify({"id": int(cursor.lastrowid)}), 201
+    except Exception:
+        db.rollback()
+        app.logger.exception("API booking creation failed.")
+        return jsonify({"error": "Booking creation failed."}), 500
+    finally:
+        cursor.close()
+
+
+@app.route("/api/customer/bookings", methods=["GET"])
+def api_customer_bookings():
+    if session.get("role") != "customer":
+        return jsonify({"error": "Authentication required."}), 401
+
+    db = get_db()
+    cursor = db.cursor()
+    try:
+        cursor.execute("""
+            SELECT id, category, service_type, booking_status, booking_date,
+                   booking_type, selected_hours, estimate_amount
+            FROM bookings
+            WHERE customer_id=%s
+            ORDER BY id DESC
+        """, (int(session["user_id"]),))
+        bookings = cursor.fetchall()
+        for booking in bookings:
+            booking["id"] = int(booking["id"])
+        return jsonify(bookings)
+    finally:
+        cursor.close()
 
 @app.before_request
 def invalidate_blocked_or_changed_account_sessions():
