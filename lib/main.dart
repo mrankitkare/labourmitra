@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 
@@ -7,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'api_service.dart';
 import 'app_localization.dart';
 import 'profile_module.dart';
 import 'trust_booking_card.dart';
@@ -130,7 +132,7 @@ class BookingSelection {
 }
 
 class BookingModel {
-  final String bookingId;
+  final int bookingId;
   final ServiceModel service;
   final int days;
   final int totalAmount;
@@ -198,8 +200,13 @@ class BookingModel {
         'Unknown service "$serviceId" in saved booking.',
       ),
     );
+    final rawBookingId = json['bookingId'];
+    final bookingId = (rawBookingId is int
+            ? rawBookingId
+            : int.tryParse('$rawBookingId')) ??
+        0;
     return BookingModel(
-      bookingId: json['bookingId'] as String,
+      bookingId: bookingId,
       service: service,
       days: json['days'] as int,
       totalAmount: json['totalAmount'] as int,
@@ -956,7 +963,24 @@ class _LabourMitraMainShellState extends State<LabourMitraMainShell> {
     String? address,
   }) async {
     final requestAddress = address ?? _fullAddress;
-    final bookingId = 'LM-${902 + _bookings.length}';
+    int bookingId;
+    String status;
+    try {
+      bookingId = await LabourMitraApi.instance.createBooking(
+        category: service.category,
+        serviceType: service.title,
+        bookingDate:
+            selection.requestedDate.toIso8601String().split('T').first,
+        area: requestAddress,
+        bookingType: selection.days == 1 ? 'full_day' : 'hourly',
+        selectedHours: selection.days == 1 ? null : selection.days * 8,
+      );
+      status = 'Request sent to LabourMitra';
+    } on ApiException {
+      bookingId = 0;
+      status = 'Request saved on this device (demo)';
+    }
+    if (!mounted) return;
     setState(() {
       _bookings.insert(
         0,
@@ -968,7 +992,7 @@ class _LabourMitraMainShellState extends State<LabourMitraMainShell> {
           requestedDate: selection.requestedDate,
           slot: selection.slot,
           address: requestAddress,
-          status: 'Request saved on this device (demo)',
+          status: status,
           shiftType: selection.shiftType,
           addons: List.unmodifiable(selection.addons),
           siteNote: selection.siteNote,
@@ -982,7 +1006,7 @@ class _LabourMitraMainShellState extends State<LabourMitraMainShell> {
         'title': service.title,
         'date':
             '${MaterialLocalizations.of(context).formatMediumDate(selection.requestedDate)} • ${selection.slot}',
-        'status': 'Saved locally • demo',
+        'status': status,
         'price': '₹${selection.totalAmount}',
       },
       ...AppState.upcomingBookings.value,
@@ -1065,6 +1089,7 @@ class _LabourMitraMainShellState extends State<LabourMitraMainShell> {
       ),
       _SnabbitBookingsView(
         bookings: _bookings,
+        backendBookings: const _BackendBookingsPanel(showAccountActions: false),
         onGoHome: () => setState(() => _currentTab = 0),
         onSosTap: _showEmergencyOptions,
         onRebook: _rebookService,
@@ -1074,6 +1099,7 @@ class _LabourMitraMainShellState extends State<LabourMitraMainShell> {
       ProfileScreen(
         bookingCount: _bookings.length,
         onOpenBookings: () => setState(() => _currentTab = 1),
+        accountSection: const _BackendBookingsPanel(showBookingList: false),
         onAddressSelected: (address) => setState(() {
           _fullAddress = address;
         }),
@@ -2828,6 +2854,7 @@ class _ServiceDetailViewState extends State<_ServiceDetailView> {
 
 class _SnabbitBookingsView extends StatelessWidget {
   final List<BookingModel> bookings;
+  final Widget backendBookings;
   final VoidCallback onGoHome;
   final ValueChanged<BookingModel> onSosTap;
   final ValueChanged<BookingModel> onRebook;
@@ -2836,6 +2863,7 @@ class _SnabbitBookingsView extends StatelessWidget {
 
   const _SnabbitBookingsView({
     required this.bookings,
+    required this.backendBookings,
     required this.onGoHome,
     required this.onSosTap,
     required this.onRebook,
@@ -2858,227 +2886,542 @@ class _SnabbitBookingsView extends StatelessWidget {
           style: TextStyle(fontWeight: FontWeight.w800, color: kRoyalNavy),
         ),
       ),
-      body: bookings.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 76,
-                      height: 76,
-                      decoration: BoxDecoration(
-                        color: kRoyalGoldSoft,
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: kRoyalBorder),
-                      ),
-                      child: const Icon(
-                        Icons.event_note_rounded,
-                        color: kRoyalNavy,
-                        size: 36,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    const AppText(
-                      'No service requests yet',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: kRoyalNavy,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    const AppText(
-                      'Choose a service to create a request preview. In this demo, it stays on this device and is not sent to a provider.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFF6B7280),
-                        fontSize: 13,
-                        height: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kRoyalNavy,
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: kRoyalGold),
-                      ),
-                      onPressed: onGoHome,
-                      icon: const Icon(Icons.search_rounded),
-                      label: const AppText('Explore services'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-              itemCount: bookings.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
-              itemBuilder: (context, idx) {
-                final b = bookings[idx];
-                final isCancelled = b.status.startsWith('Cancelled');
-                return Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: kRoyalBorder),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x0A0B132B),
-                        blurRadius: 10,
-                        offset: Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+      body: Column(
+        children: [
+          backendBookings,
+          Expanded(
+            child: bookings.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(28),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            width: 54,
-                            height: 54,
+                            width: 76,
+                            height: 76,
                             decoration: BoxDecoration(
                               color: kRoyalGoldSoft,
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: BorderRadius.circular(24),
                               border: Border.all(color: kRoyalBorder),
                             ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Image.asset(
-                              b.service.imageAsset,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(
-                                b.service.fallbackIcon,
-                                color: kRoyalNavy,
-                              ),
+                            child: const Icon(
+                              Icons.event_note_rounded,
+                              color: kRoyalNavy,
+                              size: 36,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                          const SizedBox(height: 16),
+                          const AppText(
+                            'No service requests yet',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: kRoyalNavy,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          const AppText(
+                            'Choose a service to create a request preview. In this demo, it stays on this device and is not sent to a provider.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Color(0xFF6B7280),
+                              fontSize: 13,
+                              height: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kRoyalNavy,
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: kRoyalGold),
+                            ),
+                            onPressed: onGoHome,
+                            icon: const Icon(Icons.search_rounded),
+                            label: const AppText('Explore services'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+                    itemCount: bookings.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, idx) {
+                      final b = bookings[idx];
+                      final isCancelled = b.status.startsWith('Cancelled');
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: kRoyalBorder),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x0A0B132B),
+                              blurRadius: 10,
+                              offset: Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
                               children: [
+                                Container(
+                                  width: 54,
+                                  height: 54,
+                                  decoration: BoxDecoration(
+                                    color: kRoyalGoldSoft,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: kRoyalBorder),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: Image.asset(
+                                    b.service.imageAsset,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, __, ___) => Icon(
+                                      b.service.fallbackIcon,
+                                      color: kRoyalNavy,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      AppText(
+                                        '${b.service.title} • ${b.days} ${b.days == 1 ? 'Day' : 'Days'}',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: kRoyalNavy,
+                                        ),
+                                      ),
+                                      AppText(
+                                        'Provider not assigned • ${b.slot}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF4B5563),
+                                        ),
+                                      ),
+                                      AppText(
+                                        '${b.bookingId} • ${b.status}',
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF8A6413),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                                 AppText(
-                                  '${b.service.title} • ${b.days} ${b.days == 1 ? 'Day' : 'Days'}',
+                                  '₹${b.totalAmount}',
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
+                                    fontSize: 15,
                                     color: kRoyalNavy,
-                                  ),
-                                ),
-                                AppText(
-                                  'Provider not assigned • ${b.slot}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF4B5563),
-                                  ),
-                                ),
-                                AppText(
-                                  '${b.bookingId} • ${b.status}',
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF8A6413),
                                   ),
                                 ),
                               ],
                             ),
-                          ),
-                          AppText(
-                            '₹${b.totalAmount}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: kRoyalNavy,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      AppText(
-                        'Arrival date: ${MaterialLocalizations.of(context).formatMediumDate(b.requestedDate)}',
-                        style: const TextStyle(
-                          color: Color(0xFF4B5563),
-                          fontSize: 12,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      AppText(
-                        '${b.shiftType} • ${b.addons.isEmpty ? 'No add-ons' : b.addons.join(', ')}',
-                        style: const TextStyle(
-                          color: Color(0xFF4B5563),
-                          fontSize: 12,
-                        ),
-                      ),
-                      if (b.siteNote.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        AppText(
-                          'Site note: ${b.siteNote}',
-                          style: const TextStyle(
-                            color: Color(0xFF4B5563),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
-                      const AppText(
-                        'Estimate only • no payment taken',
-                        style: TextStyle(
-                          color: Color(0xFF6B7280),
-                          fontSize: 11,
-                        ),
-                      ),
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: Wrap(
-                          spacing: 4,
-                          children: [
-                            TextButton.icon(
-                              onPressed: () => onRebook(b),
-                              icon: const Icon(Icons.replay_rounded, size: 18),
-                              label: const AppText('Book again'),
-                            ),
-                            if (!isCancelled) ...[
-                              TextButton.icon(
-                                onPressed: () => onReschedule(b),
-                                icon: const Icon(
-                                  Icons.event_repeat_rounded,
-                                  size: 18,
-                                ),
-                                label: const AppText('Reschedule'),
+                            const SizedBox(height: 10),
+                            AppText(
+                              'Arrival date: ${MaterialLocalizations.of(context).formatMediumDate(b.requestedDate)}',
+                              style: const TextStyle(
+                                color: Color(0xFF4B5563),
+                                fontSize: 12,
                               ),
-                              TextButton.icon(
-                                onPressed: () => onCancel(b),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFFB42318),
-                                ),
-                                icon: const Icon(
-                                  Icons.cancel_outlined,
-                                  size: 18,
-                                ),
-                                label: const AppText('Cancel booking'),
+                            ),
+                            const SizedBox(height: 6),
+                            AppText(
+                              '${b.shiftType} • ${b.addons.isEmpty ? 'No add-ons' : b.addons.join(', ')}',
+                              style: const TextStyle(
+                                color: Color(0xFF4B5563),
+                                fontSize: 12,
                               ),
-                              TextButton.icon(
-                                onPressed: () => onSosTap(b),
-                                style: TextButton.styleFrom(
-                                  foregroundColor: const Color(0xFFB42318),
+                            ),
+                            if (b.siteNote.isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              AppText(
+                                'Site note: ${b.siteNote}',
+                                style: const TextStyle(
+                                  color: Color(0xFF4B5563),
+                                  fontSize: 12,
                                 ),
-                                icon: const Icon(Icons.sos_rounded, size: 18),
-                                label: const AppText('Emergency help'),
                               ),
                             ],
+                            const SizedBox(height: 6),
+                            const AppText(
+                              'Estimate only • no payment taken',
+                              style: TextStyle(
+                                color: Color(0xFF6B7280),
+                                fontSize: 11,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Wrap(
+                                spacing: 4,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => onRebook(b),
+                                    icon: const Icon(
+                                      Icons.replay_rounded,
+                                      size: 18,
+                                    ),
+                                    label: const AppText('Book again'),
+                                  ),
+                                  if (!isCancelled) ...[
+                                    TextButton.icon(
+                                      onPressed: () => onReschedule(b),
+                                      icon: const Icon(
+                                        Icons.event_repeat_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const AppText('Reschedule'),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () => onCancel(b),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: const Color(
+                                          0xFFB42318,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.cancel_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const AppText('Cancel booking'),
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: () => onSosTap(b),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: const Color(
+                                          0xFFB42318,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.sos_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const AppText('Emergency help'),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
                           ],
                         ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BackendBookingsPanel extends StatefulWidget {
+  final bool showAccountActions;
+  final bool showBookingList;
+
+  const _BackendBookingsPanel({
+    this.showAccountActions = true,
+    this.showBookingList = true,
+  });
+
+  @override
+  State<_BackendBookingsPanel> createState() => _BackendBookingsPanelState();
+}
+
+class _BackendBookingsPanelState extends State<_BackendBookingsPanel> {
+  final LabourMitraApi _api = LabourMitraApi.instance;
+  final List<RemoteBooking> _bookings = [];
+  Timer? _pollTimer;
+  bool _checkingSession = true;
+  bool _signedIn = false;
+  bool _refreshing = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final signedIn = await _api.hasSession();
+      if (!mounted) return;
+      setState(() {
+        _signedIn = signedIn;
+        _checkingSession = false;
+      });
+      if (signedIn && widget.showBookingList) {
+        await _refreshBookings();
+        _startPolling();
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _checkingSession = false;
+        _error = error.message;
+      });
+    }
+  }
+
+  void _startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 10),
+      (_) => _refreshBookings(),
+    );
+  }
+
+  Future<void> _refreshBookings() async {
+    if (_refreshing || !_signedIn) return;
+    setState(() {
+      _refreshing = true;
+      _error = null;
+    });
+    try {
+      final bookings = await _api.fetchCustomerBookings();
+      final refreshed = bookings;
+      if (!mounted) return;
+      setState(() {
+        _bookings
+          ..clear()
+          ..addAll(refreshed);
+        _signedIn = true;
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = error.message;
+        if (error.message.contains('session expired')) _signedIn = false;
+      });
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _showLoginDialog() async {
+    final mobileController = TextEditingController();
+    final passwordController = TextEditingController();
+    final credentials = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const AppText('Sign in to LabourMitra'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: mobileController,
+              keyboardType: TextInputType.phone,
+              maxLength: 10,
+              decoration: const InputDecoration(labelText: 'Mobile number'),
             ),
+            TextField(
+              controller: passwordController,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Password'),
+              onSubmitted: (_) => Navigator.pop(dialogContext, {
+                'mobile': mobileController.text,
+                'password': passwordController.text,
+              }),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const AppText('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, {
+              'mobile': mobileController.text,
+              'password': passwordController.text,
+            }),
+            child: const AppText('Sign in'),
+          ),
+        ],
+      ),
+    );
+    mobileController.dispose();
+    passwordController.dispose();
+    if (credentials == null || !mounted) return;
+
+    setState(() {
+      _refreshing = true;
+      _error = null;
+    });
+    try {
+      await _api.login(
+        mobile: credentials['mobile'] ?? '',
+        password: credentials['password'] ?? '',
+      );
+      if (!mounted) return;
+      setState(() {
+        _signedIn = true;
+        _refreshing = false;
+      });
+      if (widget.showBookingList) {
+        await _refreshBookings();
+        _startPolling();
+      }
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    setState(() {
+      _refreshing = true;
+      _error = null;
+    });
+    try {
+      await _api.logout();
+      if (!mounted) return;
+      _pollTimer?.cancel();
+      setState(() {
+        _signedIn = false;
+        _bookings.clear();
+      });
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: kRoyalBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: AppText(
+                  widget.showAccountActions
+                      ? 'LabourMitra account'
+                      : 'Backend bookings',
+                  style: const TextStyle(
+                    color: kRoyalNavy,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (widget.showAccountActions) ...[
+                if (_checkingSession || _refreshing)
+                  const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                else if (_signedIn) ...[
+                  const AppText(
+                    'Signed in',
+                    style: TextStyle(
+                      color: Color(0xFF16803C),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Sign out',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _logout,
+                    icon: const Icon(Icons.logout_rounded),
+                  ),
+                ] else
+                  TextButton(
+                    onPressed: _checkingSession ? null : _showLoginDialog,
+                    child: const AppText('Sign in'),
+                  ),
+              ] else if (_refreshing)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else if (_signedIn)
+                IconButton(
+                  tooltip: 'Refresh bookings',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _refreshBookings,
+                  icon: const Icon(Icons.refresh_rounded),
+                ),
+            ],
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: AppText(
+                _error!,
+                style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+              ),
+            )
+          else if (!_checkingSession && !_signedIn)
+            const AppText(
+              'Sign in from the Profile tab to load your server bookings.',
+              style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+            )
+          else if (_signedIn && !widget.showBookingList)
+            const AppText(
+              'Your LabourMitra session is active.',
+              style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+            )
+          else if (_signedIn && _bookings.isEmpty && !_refreshing)
+            const AppText(
+              'No server bookings were returned.',
+              style: TextStyle(color: Color(0xFF6B7280), fontSize: 12),
+            ),
+          if (widget.showBookingList)
+            ..._bookings.map(
+              (booking) => ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: AppText(
+                  '${booking.category} • Booking #${booking.id}',
+                  style: const TextStyle(
+                    color: kRoyalNavy,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: AppText(
+                  '${booking.status} • ${booking.bookingDate}',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

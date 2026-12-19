@@ -127,12 +127,14 @@ class ProfileScreen extends StatelessWidget {
   final int bookingCount;
   final VoidCallback? onOpenBookings;
   final ValueChanged<String>? onAddressSelected;
+  final Widget? accountSection;
 
   const ProfileScreen({
     super.key,
     this.bookingCount = 0,
     this.onOpenBookings,
     this.onAddressSelected,
+    this.accountSection,
   });
 
   @override
@@ -508,16 +510,13 @@ class ProfileScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-                  const Divider(height: 1, indent: 68, endIndent: 16),
-                  _MenuTile(
-                    icon: Icons.logout_rounded,
-                    title: 'Sign out',
-                    subtitle: 'Sign-in is not enabled in this preview',
-                    onTap: () => _showLogoutDialog(context),
-                  ),
                 ],
               ),
             ),
+            if (accountSection != null) ...[
+              const SizedBox(height: 22),
+              accountSection!,
+            ],
             const SizedBox(height: 22),
             const Center(
               child: AppText(
@@ -714,25 +713,6 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
   }
-
-  void _showLogoutDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: kSoftBg,
-        title: const AppText('Sign-in is unavailable'),
-        content: const AppText(
-          'This preview has no account sign-in, so there is no session to end.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const AppText('Close'),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class PrivacyPolicyScreen extends StatelessWidget {
@@ -782,7 +762,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
           const SizedBox(height: 12),
           const _PrivacySection(
             title: 'Information used in this preview',
-            body: 'Profile details, service addresses, booking choices, and booking summaries are stored locally on this device so they can be restored after the app restarts. This preview has no connected LabourMitra account or booking server. Booking requests are not sent to workers.',
+            body: 'Profile details, service addresses, booking choices, and local preview booking summaries are stored on this device. If you sign in, your password is sent to the configured LabourMitra backend for authentication; this app does not save it. Your backend session cookie is stored on this device. Local preview bookings are not sent to workers.',
           ),
           const _PrivacySection(
             title: 'Location',
@@ -798,11 +778,11 @@ class PrivacyPolicyScreen extends StatelessWidget {
           ),
           const _PrivacySection(
             title: 'Sharing and analytics',
-            body: 'This app build has no connected LabourMitra backend, advertising SDK, or analytics service. Location permission and phone calls are handled through your device operating system when you choose those actions.',
+            body: 'When you sign in, this app connects to the configured LabourMitra backend for account authentication and booking/status requests. This build has no advertising SDK or analytics service. Location permission and phone calls are handled through your device operating system when you choose those actions.',
           ),
           const _PrivacySection(
             title: 'Storage and deletion',
-            body: 'The app stores the information above locally on this device, not in a LabourMitra account. Do not enter sensitive information. Saved local data remains until you change it or clear the app storage in your device settings. Account deletion and data export are not available because account storage is not enabled.',
+            body: 'Profile and local preview data and the backend session cookie are stored on this device. Your password is not stored. Sign out removes the saved session cookie; clearing app storage also removes locally saved data. Account deletion and data export are not available in this app.',
           ),
           const _PrivacySection(
             title: 'Before a public launch',
@@ -1070,35 +1050,38 @@ class _MenuTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
-      leading: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: const Color(0xFFF5F0E4),
-          borderRadius: BorderRadius.circular(13),
+    return Material(
+      type: MaterialType.transparency,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 4),
+        leading: Container(
+          width: 40,
+          height: 40,
+          decoration: BoxDecoration(
+            color: const Color(0xFFF5F0E4),
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(icon, color: kProfileNavy, size: 19),
         ),
-        child: Icon(icon, color: kProfileNavy, size: 19),
-      ),
-      title: AppText(
-        title,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: kProfileNavy,
+        title: AppText(
+          title,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: kProfileNavy,
+          ),
         ),
+        subtitle: AppText(
+          subtitle,
+          style: const TextStyle(fontSize: 10.5, color: Color(0xFF737985)),
+        ),
+        trailing: const Icon(
+          Icons.chevron_right_rounded,
+          color: Color(0xFF9AA1AA),
+          size: 20,
+        ),
+        onTap: onTap,
       ),
-      subtitle: AppText(
-        subtitle,
-        style: const TextStyle(fontSize: 10.5, color: Color(0xFF737985)),
-      ),
-      trailing: const Icon(
-        Icons.chevron_right_rounded,
-        color: Color(0xFF9AA1AA),
-        size: 20,
-      ),
-      onTap: onTap,
     );
   }
 }

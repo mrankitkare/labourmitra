@@ -166,6 +166,28 @@ void main() {
     expect(find.text('Electrician'), findsWidgets);
   });
 
+  testWidgets('backend sign-in controls live in the profile tab', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const LabourMitraApp());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.calendar_today_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('LabourMitra account'), findsNothing);
+
+    await tester.tap(find.byIcon(Icons.person_outline_rounded));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('LabourMitra account'),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('LabourMitra account'), findsOneWidget);
+    expect(find.text('Sign in'), findsOneWidget);
+  });
+
   testWidgets('lower home banner caption is not clipped on phone width', (
     tester,
   ) async {
